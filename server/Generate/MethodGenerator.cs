@@ -1,15 +1,18 @@
+using Ide.Server.Implementation;
+using Ide.Server.Roslyn;
+using Ide.Server.Rpc;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Formatting;
 
-namespace Ide.Server.Actions;
+namespace Ide.Server.Generate;
 
 // Adds a method with the signature from the dialog to the type at the cursor. The body comes from the preview
 // the person accepted, or from Claude when there was none.
-public static class GenerateMethod
+public sealed class MethodGenerator(MethodImplementer implementer)
 {
-    public static async Task<ActionResult> RunAsync(Document document, TypeDeclarationSyntax type, GenerateMethodRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult> RunAsync(Document document, TypeDeclarationSyntax type, GenerateMethodRequest request, CancellationToken cancellationToken)
     {
         var signatureError = await ValidateAsync(document, request, cancellationToken);
         if (signatureError != null)
@@ -18,29 +21,29 @@ public static class GenerateMethod
         var (withStub, stub, symbol, _) = await AddStubAsync(document, type, request, cancellationToken);
 
         var body = request.Body != null
-            ? ImplementFromSignature.ParseBody(request.Body)
-            : await ImplementFromSignature.RequestBodyAsync(withStub, symbol, cancellationToken);
+            ? MethodImplementer.ParseBody(request.Body)
+            : await implementer.RequestBodyAsync(withStub, symbol, cancellationToken);
 
         if (body == null)
             return new ActionResult(true, $"Added {request.Name}, but there was no body", await Formatting.EditsAsync(withStub, document, cancellationToken));
 
-        var implemented = await ImplementFromSignature.ApplyBodyAsync(withStub, stub, body, cancellationToken);
+        var implemented = await MethodImplementer.ApplyBodyAsync(withStub, stub, body, cancellationToken);
         return new ActionResult(true, $"Generated {request.Name}", await Formatting.EditsAsync(implemented, document, cancellationToken));
     }
 
-    public static async Task<MethodPreview> PreviewAsync(Document document, TypeDeclarationSyntax type, GenerateMethodRequest request, CancellationToken cancellationToken)
+    public async Task<MethodPreview> PreviewAsync(Document document, TypeDeclarationSyntax type, GenerateMethodRequest request, CancellationToken cancellationToken)
     {
         var signatureError = await ValidateAsync(document, request, cancellationToken);
         if (signatureError != null)
             return new MethodPreview(false, signatureError, null, null);
 
         var (withStub, stub, symbol, marker) = await AddStubAsync(document, type, request, cancellationToken);
-        var body = await ImplementFromSignature.RequestBodyAsync(withStub, symbol, cancellationToken);
+        var body = await implementer.RequestBodyAsync(withStub, symbol, cancellationToken);
         if (body == null)
             return new MethodPreview(false, "Claude did not return a method body", null, null);
 
         // Format it in place so the preview looks exactly like what Next will insert.
-        var implemented = await ImplementFromSignature.ApplyBodyAsync(withStub, stub, body, cancellationToken);
+        var implemented = await MethodImplementer.ApplyBodyAsync(withStub, stub, body, cancellationToken);
         var root = await implemented.GetSyntaxRootAsync(cancellationToken);
         var method = root!.GetAnnotatedNodes(marker).OfType<MethodDeclarationSyntax>().Single();
 

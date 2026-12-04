@@ -1,4 +1,4 @@
-import { editor, monaco } from './editor'
+import { editor, monaco } from '../editor'
 import { fileIcon, icons } from './icons'
 
 interface Tab {

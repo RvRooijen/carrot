@@ -1,0 +1,65 @@
+using Ide.Server.Rpc;
+using ProjectInfo = Ide.Server.Rpc.ProjectInfo;
+using Microsoft.CodeAnalysis;
+
+namespace Ide.Server.Workspace;
+
+// What the solution explorer shows per project: its Roslyn documents plus everything else in its folder.
+public static class ProjectFiles
+{
+    const int MaxFilesPerProject = 5000;
+
+    public static IReadOnlyList<ProjectInfo> Describe(Solution solution)
+    {
+        var projectDirectories = solution.Projects
+            .Select(p => Path.GetDirectoryName(p.FilePath))
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return solution.Projects
+            .OrderBy(p => p.Name)
+            .Select(p =>
+            {
+                var directory = Path.GetDirectoryName(p.FilePath) ?? "";
+                var documents = p.Documents.Select(d => d.FilePath).OfType<string>().Where(f => !IsBuildOutput(f));
+                var files = directory.Length > 0 ? InFolder(directory, projectDirectories) : [];
+                return new ProjectInfo(p.Name, directory, documents.Concat(files).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList());
+            })
+            .ToList();
+    }
+
+    // Generated sources under obj and bin are not the person's code.
+    public static bool IsBuildOutput(string path)
+    {
+        var separator = Path.DirectorySeparatorChar;
+        return path.Contains($"{separator}obj{separator}") || path.Contains($"{separator}bin{separator}");
+    }
+
+    // Everything in the project folder, skipping build output, hidden folders and folders of other projects.
+    static List<string> InFolder(string directory, IReadOnlySet<string> projectDirectories)
+    {
+        var files = new List<string>();
+        var pending = new Stack<string>([directory]);
+
+        while (pending.TryPop(out var current) && files.Count < MaxFilesPerProject)
+        {
+            try
+            {
+                files.AddRange(Directory.GetFiles(current));
+                foreach (var sub in Directory.GetDirectories(current))
+                {
+                    var name = Path.GetFileName(sub);
+                    if (name.StartsWith('.') || name is "bin" or "obj" or "node_modules" || projectDirectories.Contains(sub))
+                        continue;
+                    pending.Push(sub);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Unreadable folder, leave it out.
+            }
+        }
+
+        return files;
+    }
+}

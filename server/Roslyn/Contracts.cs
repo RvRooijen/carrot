@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Ide.Server.Actions;
+namespace Ide.Server.Roslyn;
 
 // The contracts of the types a symbol works with: their declarations from the solution, without method bodies.
 public static class Contracts

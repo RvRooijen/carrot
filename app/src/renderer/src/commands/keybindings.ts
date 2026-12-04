@@ -1,0 +1,40 @@
+import { closeActive, openDocument, saveActive } from '../documents'
+import { editor, monaco } from '../editor'
+import { rpc } from '../rpc'
+import { toggleProblems } from '../ui/problems'
+import { showSearch } from '../ui/searchPopup'
+import { showGenerate, showSymbolActions } from './codeActions'
+
+export function registerKeybindings() {
+  const { KeyMod, KeyCode } = monaco
+
+  editor.addAction({ id: 'ide.save', label: 'Save', keybindings: [KeyMod.CtrlCmd | KeyCode.KeyS], run: saveActive })
+  editor.addAction({ id: 'ide.closeTab', label: 'Close tab', keybindings: [KeyMod.CtrlCmd | KeyCode.F4], run: closeActive })
+  editor.addAction({ id: 'ide.actions', label: 'Symbol actions', keybindings: [KeyMod.Alt | KeyCode.Enter], run: showSymbolActions })
+  editor.addAction({ id: 'ide.generate', label: 'Generate', keybindings: [KeyMod.Alt | KeyCode.Insert], run: showGenerate })
+
+  // Captured on window so these also work when the editor does not have focus.
+  const global: { matches: (e: KeyboardEvent) => boolean; run: () => void }[] = [
+    { matches: (e) => e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '6', run: toggleProblems },
+    {
+      matches: (e) => e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 't',
+      run: () =>
+        showSearch({
+          search: (query) => rpc('search', { query }),
+          onChoose: (result) => openDocument(result.path, result.kind === 'file' ? undefined : result.offset)
+        })
+    }
+  ]
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const binding = global.find((b) => b.matches(e))
+      if (!binding) return
+      e.preventDefault()
+      e.stopPropagation()
+      binding.run()
+    },
+    true
+  )
+}

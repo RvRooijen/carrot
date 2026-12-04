@@ -1,11 +1,14 @@
 using System.Text.Json;
 using StreamJsonRpc;
 
-namespace Ide.Server;
+namespace Ide.Server.Rpc;
 
-static class Host
+// Marks a class whose public methods are callable from the app.
+public interface IRpcEndpoint;
+
+public sealed class RpcServer(IEnumerable<IRpcEndpoint> endpoints)
 {
-    public static async Task RunAsync()
+    public async Task RunAsync()
     {
         var stdout = Console.OpenStandardOutput();
         var stdin = Console.OpenStandardInput();
@@ -17,9 +20,12 @@ static class Host
         formatter.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
 
         using var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(stdout, stdin, formatter));
-        rpc.AddLocalRpcTarget(new IdeService(), new JsonRpcTargetOptions { MethodNameTransform = CommonMethodNameTransforms.CamelCase });
-        rpc.StartListening();
+        var options = new JsonRpcTargetOptions { MethodNameTransform = CommonMethodNameTransforms.CamelCase };
+        // With the concrete type: the generic overload would only expose IRpcEndpoint's (empty) surface.
+        foreach (var endpoint in endpoints)
+            rpc.AddLocalRpcTarget(endpoint.GetType(), endpoint, options);
 
+        rpc.StartListening();
         Console.Error.WriteLine("Ide.Server ready");
         await rpc.Completion;
     }

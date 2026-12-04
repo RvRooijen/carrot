@@ -1,5 +1,5 @@
-import { monaco } from './editor'
-import type { MethodPreview, MethodSpec, ParameterSpec } from '../../shared/protocol'
+import { monaco } from '../editor'
+import type { MethodPreview, MethodSpec, ParameterSpec } from '../../../shared/protocol'
 
 export interface MethodDialogOptions {
   typeName: string

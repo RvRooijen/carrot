@@ -1,6 +1,6 @@
-import { monaco } from './editor'
-import { rpc } from './rpc'
-import type { DiagnosticInfo } from '../../shared/protocol'
+import { monaco } from '../editor'
+import { rpc } from '../rpc'
+import type { DiagnosticInfo } from '../../../shared/protocol'
 
 // Squiggles for open files and the Problems panel for the whole solution, both from Roslyn's in-memory state.
 
@@ -18,7 +18,7 @@ const severities = {
 
 let navigate: (path: string, offset: number) => void = () => {}
 
-export function initDiagnostics(onNavigate: (path: string, offset: number) => void) {
+export function initProblems(onNavigate: (path: string, offset: number) => void) {
   navigate = onNavigate
   header.onclick = toggleProblems
 }

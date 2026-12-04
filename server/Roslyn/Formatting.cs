@@ -1,7 +1,8 @@
+using Ide.Server.Rpc;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Formatting;
 
-namespace Ide.Server.Actions;
+namespace Ide.Server.Roslyn;
 
 public static class Formatting
 {

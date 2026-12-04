@@ -1,13 +1,15 @@
 using System.Text.RegularExpressions;
 using Ide.Server.Claude;
+using Ide.Server.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Formatting;
 
-namespace Ide.Server.Actions;
+namespace Ide.Server.Implementation;
 
-public static partial class ImplementFromSignature
+// Asks Claude for the body of a method from its contract, and puts a body into a method declaration.
+public sealed partial class MethodImplementer(ClaudeCli claude)
 {
     const string SystemPrompt = """
         You implement one C# method from its contract.
@@ -21,40 +23,7 @@ public static partial class ImplementFromSignature
         - No comments that explain what you did.
         """;
 
-    public static bool AppliesTo(ISymbol symbol) =>
-        symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary, IsAbstract: false, IsExtern: false } method
-        && method.DeclaringSyntaxReferences.Length > 0;
-
-    public static async Task<ActionResult> RunAsync(ActionContext context, CancellationToken cancellationToken)
-    {
-        var method = (IMethodSymbol)context.Symbol;
-        var document = context.Document;
-        var tree = await document.GetSyntaxTreeAsync(cancellationToken);
-
-        var declaration = method.DeclaringSyntaxReferences
-            .Where(r => r.SyntaxTree == tree)
-            .Select(r => r.GetSyntax(cancellationToken))
-            .OfType<MethodDeclarationSyntax>()
-            .FirstOrDefault();
-
-        if (declaration == null)
-            return new ActionResult(false, "Method is not declared in this file", []);
-
-        var updated = await ImplementAsync(document, declaration, method, cancellationToken);
-        if (updated == null)
-            return new ActionResult(false, "Claude did not return a method body", []);
-
-        return new ActionResult(true, $"Implemented {method.Name}", await Formatting.EditsAsync(updated, document, cancellationToken));
-    }
-
-    // Returns the document with the body filled in, or null when the reply held no usable body.
-    public static async Task<Document?> ImplementAsync(Document document, MethodDeclarationSyntax declaration, IMethodSymbol method, CancellationToken cancellationToken)
-    {
-        var body = await RequestBodyAsync(document, method, cancellationToken);
-        return body == null ? null : await ApplyBodyAsync(document, declaration, body, cancellationToken);
-    }
-
-    public static async Task<BlockSyntax?> RequestBodyAsync(Document document, IMethodSymbol method, CancellationToken cancellationToken)
+    public async Task<BlockSyntax?> RequestBodyAsync(Document document, IMethodSymbol method, CancellationToken cancellationToken)
     {
         var tree = await document.GetSyntaxTreeAsync(cancellationToken);
         var text = await document.GetTextAsync(cancellationToken);
@@ -82,7 +51,7 @@ public static partial class ImplementFromSignature
                 """;
 
         var workingDirectory = Path.GetDirectoryName(document.Project.FilePath) ?? Path.GetTempPath();
-        var reply = await ClaudeCli.RunAsync(SystemPrompt, prompt, workingDirectory, cancellationToken);
+        var reply = await claude.RunAsync(SystemPrompt, prompt, workingDirectory, cancellationToken);
         return ParseBody(reply);
     }
 
@@ -92,6 +61,20 @@ public static partial class ImplementFromSignature
         var replacement = WithBody(declaration, body).WithAdditionalAnnotations(Formatter.Annotation);
         var updated = document.WithSyntaxRoot(root!.ReplaceNode(declaration, replacement));
         return await Formatting.FormatAnnotatedAsync(updated, cancellationToken);
+    }
+
+    // Takes the code block out of a reply, or a body as it is (one the person already saw in a preview).
+    public static BlockSyntax? ParseBody(string reply)
+    {
+        var match = CodeBlock().Match(reply);
+        var code = (match.Success ? match.Groups[1].Value : reply).Trim();
+        if (code.Length == 0)
+            return null;
+
+        if (!code.StartsWith('{'))
+            code = "{\n" + code + "\n}";
+
+        return SyntaxFactory.ParseStatement(code) as BlockSyntax;
     }
 
     static MethodDeclarationSyntax WithBody(MethodDeclarationSyntax declaration, BlockSyntax body)
@@ -107,20 +90,6 @@ public static partial class ImplementFromSignature
             .WithExpressionBody(null)
             .WithSemicolonToken(default)
             .WithBody(body.WithTrailingTrivia(trailing));
-    }
-
-    // Takes the code block out of a reply, or a body as it is (one the person already saw in a preview).
-    public static BlockSyntax? ParseBody(string reply)
-    {
-        var match = CodeBlock().Match(reply);
-        var code = (match.Success ? match.Groups[1].Value : reply).Trim();
-        if (code.Length == 0)
-            return null;
-
-        if (!code.StartsWith('{'))
-            code = "{\n" + code + "\n}";
-
-        return SyntaxFactory.ParseStatement(code) as BlockSyntax;
     }
 
     [GeneratedRegex(@"```(?:csharp|cs|c#)?[ \t]*\r?\n(.*?)```", RegexOptions.Singleline)]

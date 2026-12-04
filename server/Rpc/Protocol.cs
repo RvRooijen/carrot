@@ -1,4 +1,4 @@
-namespace Ide.Server;
+namespace Ide.Server.Rpc;
 
 public record OpenWorkspaceRequest(string Path);
 public record WorkspaceInfo(string Name, IReadOnlyList<ProjectInfo> Projects, IReadOnlyList<string> Diagnostics);

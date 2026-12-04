@@ -4,18 +4,16 @@ using System.Text.Json;
 namespace Ide.Server.Claude;
 
 // Runs `claude -p` without tools: one prompt in, one reply out.
-public static class ClaudeCli
+public sealed class ClaudeCli(ClaudeOptions options)
 {
-    static readonly TimeSpan Timeout = TimeSpan.FromMinutes(2);
-
-    public static async Task<string> RunAsync(string systemPrompt, string prompt, string workingDirectory, CancellationToken cancellationToken)
+    public async Task<string> RunAsync(string systemPrompt, string prompt, string workingDirectory, CancellationToken cancellationToken)
     {
         var systemPromptFile = Path.GetTempFileName();
         await File.WriteAllTextAsync(systemPromptFile, systemPrompt, cancellationToken);
 
         try
         {
-            var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("CLAUDE_BIN") ?? "claude")
+            var start = new ProcessStartInfo(options.Executable)
             {
                 WorkingDirectory = workingDirectory,
                 RedirectStandardInput = true,
@@ -31,8 +29,8 @@ public static class ClaudeCli
                 "--system-prompt-file", systemPromptFile,
                 "--tools", "",
                 "--output-format", "json",
-                "--model", Environment.GetEnvironmentVariable("IDE_MODEL") ?? "claude-opus-5-5",
-                "--effort", Environment.GetEnvironmentVariable("IDE_EFFORT") ?? "medium",
+                "--model", options.Model,
+                "--effort", options.Effort,
                 "--no-session-persistence",
                 "--disable-slash-commands",
                 "--strict-mcp-config",
@@ -42,7 +40,7 @@ public static class ClaudeCli
 
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start claude");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(Timeout);
+            timeout.CancelAfter(options.Timeout);
             using var kill = timeout.Token.Register(() =>
             {
                 try

@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Ide.Server.Actions;
+namespace Ide.Server.Generate;
 
 // Which types can be used at a position: for suggestions in the dialog and to refuse types that do not exist.
 public static class TypeLookup

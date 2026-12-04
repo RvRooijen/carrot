@@ -1,14 +1,16 @@
+using Ide.Server.Rpc;
+using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.FindSymbols;
 
-namespace Ide.Server;
+namespace Ide.Server.Search;
 
 // Ctrl+T: files, types and members by name. Roslyn's pattern search also matches camel humps (OS -> OrderService).
-public static class Search
+public static class SymbolSearch
 {
     const int MaxResults = 50;
 
-    public static async Task<IReadOnlyList<SearchResult>> RunAsync(Solution solution, string query, Func<string, bool> isGenerated, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<SearchResult>> RunAsync(Solution solution, string query, CancellationToken cancellationToken)
     {
         query = query.Trim();
         if (query.Length == 0)
@@ -18,7 +20,7 @@ public static class Search
 
         foreach (var document in solution.Projects.SelectMany(p => p.Documents))
         {
-            if (document.FilePath == null || isGenerated(document.FilePath))
+            if (document.FilePath == null || ProjectFiles.IsBuildOutput(document.FilePath))
                 continue;
 
             var score = Score(Path.GetFileName(document.FilePath), query);
@@ -34,7 +36,7 @@ public static class Search
 
             var location = symbol.Locations.FirstOrDefault(l => l.IsInSource);
             var path = location?.SourceTree?.FilePath;
-            if (location == null || string.IsNullOrEmpty(path) || isGenerated(path))
+            if (location == null || string.IsNullOrEmpty(path) || ProjectFiles.IsBuildOutput(path))
                 continue;
 
             var score = Score(symbol.Name, query);

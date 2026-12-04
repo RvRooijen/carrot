@@ -1,4 +1,4 @@
-import type { ActionInfo } from '../../shared/protocol'
+import type { ActionInfo } from '../../../shared/protocol'
 
 let current: HTMLElement | null = null
 

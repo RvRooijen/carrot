@@ -1,4 +1,4 @@
-import type { SearchResult } from '../../shared/protocol'
+import type { SearchResult } from '../../../shared/protocol'
 
 export interface SearchOptions {
   search: (query: string) => Promise<SearchResult[]>

@@ -1,9 +1,11 @@
+using Ide.Server.Rpc;
+using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
 
-namespace Ide.Server;
+namespace Ide.Server.Problems;
 
 // Compiler diagnostics from Roslyn's in-memory solution, so they follow the editor without saving or building.
-public static class Diagnostics
+public static class ProblemFinder
 {
     const int MaxSolutionDiagnostics = 500;
 
@@ -20,7 +22,7 @@ public static class Diagnostics
     }
 
     // Errors and warnings across the solution, errors first.
-    public static async Task<IReadOnlyList<DiagnosticInfo>> ForSolutionAsync(Solution solution, Func<string, bool> isGenerated, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<DiagnosticInfo>> ForSolutionAsync(Solution solution, CancellationToken cancellationToken)
     {
         var found = new List<DiagnosticInfo>();
 
@@ -33,7 +35,7 @@ public static class Diagnostics
             foreach (var diagnostic in compilation.GetDiagnostics(cancellationToken))
             {
                 var path = diagnostic.Location.SourceTree?.FilePath;
-                if (diagnostic.Severity < DiagnosticSeverity.Warning || !diagnostic.Location.IsInSource || string.IsNullOrEmpty(path) || isGenerated(path))
+                if (diagnostic.Severity < DiagnosticSeverity.Warning || !diagnostic.Location.IsInSource || string.IsNullOrEmpty(path) || ProjectFiles.IsBuildOutput(path))
                     continue;
 
                 found.Add(ToInfo(diagnostic, path));

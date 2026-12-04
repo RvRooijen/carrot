@@ -1,4 +1,4 @@
-import type { ProjectInfo, WorkspaceInfo } from '../../shared/protocol'
+import type { ProjectInfo, WorkspaceInfo } from '../../../shared/protocol'
 import { fileIcon, icons } from './icons'
 
 // Solution explorer: solution > projects > folders > files, folders first, like Rider.

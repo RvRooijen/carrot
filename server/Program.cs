@@ -1,6 +1,6 @@
 using Ide.Server;
 using Microsoft.Build.Locator;
 
-// Must run before any MSBuild type gets loaded, so workspace code lives in Host.
+// Must run before any MSBuild type gets loaded, so everything else starts from App.
 MSBuildLocator.RegisterDefaults();
-await Host.RunAsync();
+await App.RunAsync();
