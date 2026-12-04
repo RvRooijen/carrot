@@ -1,5 +1,5 @@
-import { currentPath, flushSync, openInBackground } from '../documents'
-import { applyEdits, applyEditsTo, currentOffset, cursorScreenPosition, editor, monaco } from '../editor'
+import { currentPath, flushSync, forget, openDocument, openInBackground, save } from '../documents'
+import { applyEdits, applyEditsTo, currentOffset, cursorScreenPosition, editor, loadedPaths, monaco } from '../editor'
 import { rpc } from '../rpc'
 import { showActionPopup } from '../ui/actionPopup'
 import { showExtractMethodDialog } from '../ui/extractMethodDialog'
@@ -7,11 +7,11 @@ import { showChangePreview } from '../ui/changePreviewDialog'
 import { askText } from '../ui/inputDialog'
 import { record, type Operation } from './operations'
 import { renderSidebar } from '../ui/sidebar'
-import { openPaths } from '../ui/tabs'
+import { isOpen } from '../ui/tabs'
 import { showMethodDialog } from '../ui/methodDialog'
 import { whileRequested } from '../ui/busy'
 import { setStatus } from '../ui/status'
-import type { ActionResult } from '../../../shared/protocol'
+import type { ActionResult, ChangeProposal, SafeDeleteChoices } from '../../../shared/protocol'
 
 // Alt+Enter: actions for the selection when there is one, otherwise for the symbol under the cursor.
 export async function showSymbolActions() {
@@ -47,28 +47,53 @@ async function createDependency(path: string, offset: number, title: string) {
   editor.focus()
   if (!interfaceName) return
 
-  // First what it would do, written by Claude; only after Apply does anything change.
-  const proposal = await whileRequested(`Creating ${interfaceName}`, () =>
-    rpc('proposeDependency', { path, offset, interfaceName, openPaths: openPaths() }), () => rpc('cancelUserRequest', {})
+  await proposeAndApply(`Create ${interfaceName}`, path, () =>
+    rpc('proposeDependency', { path, offset, interfaceName, openPaths: loadedPaths() })
   )
-  if (!proposal?.success) {
-    setStatus(proposal?.message ?? `Create ${interfaceName}: cancelled`)
+}
+
+// Ctrl+R D: Safe delete of what the cursor is on, with what still uses it in the preview.
+export async function safeDelete() {
+  const path = currentPath()
+  const offset = currentOffset()
+  if (!path || offset === null) return
+
+  await flushSync()
+  const word = editor.getModel()!.getWordAtPosition(editor.getPosition()!)?.word ?? 'symbol'
+  await proposeAndApply(`Delete ${word}`, path, () => rpc('proposeSafeDelete', { path, offset }), (choices) =>
+    rpc('proposeSafeDelete', { path, offset, ...choices })
+  )
+}
+
+// A change across files: worked out first, shown as a preview, and only applied on Apply. Applied, it is one
+// operation, so Ctrl+Z takes it all back; and it is saved, so the disk never holds half of it.
+async function proposeAndApply(
+  title: string,
+  path: string,
+  propose: () => Promise<ChangeProposal>,
+  repropose?: (choices: SafeDeleteChoices) => Promise<ChangeProposal>
+) {
+  const first = await whileRequested(title, propose, () => rpc('cancelUserRequest', {}))
+  if (!first?.success) {
+    setStatus(first?.message ?? `${title}: cancelled`)
     return
   }
-  const apply = await showChangePreview(`Create ${interfaceName}`, proposal)
+  const proposal = await showChangePreview(title, first, {
+    onNavigate: (place) => openDocument(place.path, place.offset),
+    repropose
+  })
   editor.focus()
-  if (!apply) {
-    rpc('discardDependency', {})
-    setStatus(`Create ${interfaceName}: cancelled`)
+  if (!proposal) {
+    rpc('discardProposal', {})
+    setStatus(`${title}: cancelled`)
     return
   }
 
   lastOperation = null
-  const result = await runAndApply(`Create ${interfaceName}`, () => rpc('applyDependency', { proposalId: proposal.proposalId, openPaths: openPaths() }))
+  const result = await runAndApply(title, () => rpc('applyProposal', { proposalId: proposal.proposalId, openPaths: loadedPaths() }))
   if (!result?.success) return
   const operation = lastOperation as Operation | null
 
-  // Everything else it changed goes into the same operation, so Ctrl+Z takes it all back.
   for (const file of result.openFileEdits) {
     const model = monaco.editor.getModel(monaco.Uri.file(file.path))
     if (!model) continue
@@ -77,12 +102,20 @@ async function createDependency(path: string, offset: number, title: string) {
     operation?.others.push({ path: file.path, before, after: model.getValue(), open: true })
   }
   for (const file of result.writtenFiles ?? []) operation?.others.push({ ...file, open: false })
+  for (const file of result.deletedFiles ?? []) {
+    forget(file.path)
+    operation?.deleted.push(file)
+  }
   if (result.workspace) renderSidebar(result.workspace)
+
+  if (isOpen(path)) await save(path)
+  for (const file of result.openFileEdits) await save(file.path)
   for (const created of result.createdFiles) {
     await openInBackground(created)
     operation?.created.push({ path: created, text: await rpc('getDocumentText', { path: created }) })
   }
 }
+
 
 async function showSelectionActions(path: string, selection: monaco.Selection) {
   const model = editor.getModel()!

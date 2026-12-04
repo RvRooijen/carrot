@@ -47,6 +47,29 @@ public sealed class NavigationEndpoints(WorkspaceState workspace, SymbolLocator 
         }
     }
 
+    // F12 and Ctrl+click: for an interface or an abstract or virtual member, the declaration and everything that
+    // implements or overrides it, to choose from; otherwise the one definition.
+    public async Task<DefinitionTargets> GetDefinitionTargets(PositionRequest request)
+    {
+        if (!librarySource.Handles(request.Path)
+            && workspace.Solution is { } solution
+            && await locator.SymbolAtAsync(request.Path, request.Offset) is var (_, symbol, _)
+            && await SymbolNavigation.ImplementationsAsync(solution, symbol, CancellationToken.None) is { Count: > 0 } implementations)
+        {
+            var declaration = SymbolNavigation.Definition(symbol);
+            var targets = new List<DefinitionTarget>();
+            if (declaration.Path != null)
+                targets.Add(SymbolNavigation.Target(symbol, declaration.Path, declaration.Offset, "declaration"));
+            targets.AddRange(implementations);
+            return new DefinitionTargets(targets, null);
+        }
+
+        var single = await GoToDefinition(request);
+        if (single.Path == null)
+            return new DefinitionTargets([], single.Message);
+        return new DefinitionTargets([new DefinitionTarget("", "", single.Path, single.Offset, single.Line, single.Column, single.ReadOnly)], null);
+    }
+
     public async Task<UsagesResult> FindUsages(PositionRequest request)
     {
         var cancellationToken = usageSearches.Next();

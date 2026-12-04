@@ -2,20 +2,22 @@ import { page, show, tabLabel } from './bottomPanel'
 import { fileIcon } from './icons'
 import type { Usage, UsagesResult } from '../../../shared/protocol'
 
-// The Usages page: every place a symbol is used, grouped by file, the symbol marked in each line.
-
-const element = page('usages').querySelector<HTMLElement>('.usages')!
-const count = tabLabel('usages').querySelector<HTMLElement>('.count')!
+// The Usages page: places in the code grouped by file, the match marked in each line.
 
 export function showUsages(result: UsagesResult, onNavigate: (usage: Usage) => void) {
-  count.textContent = String(result.usages.length)
+  showResults('usages', `Usages of ${result.symbolName}: ${result.usages.length}`, result.usages, onNavigate)
+}
+
+export function showResults(tab: 'usages', heading: string, results: Usage[], onNavigate: (usage: Usage) => void) {
+  const element = page(tab).querySelector<HTMLElement>('.usages')!
+  tabLabel(tab).querySelector<HTMLElement>('.count')!.textContent = String(results.length)
 
   const header = document.createElement('div')
   header.className = 'usages-header'
-  header.textContent = `Usages of ${result.symbolName}: ${result.usages.length}`
+  header.textContent = heading
 
   const groups = new Map<string, Usage[]>()
-  for (const usage of result.usages) groups.set(usage.path, [...(groups.get(usage.path) ?? []), usage])
+  for (const usage of results) groups.set(usage.path, [...(groups.get(usage.path) ?? []), usage])
 
   const rows: HTMLElement[] = [header]
   for (const [path, usages] of groups) {
@@ -33,7 +35,7 @@ export function showUsages(result: UsagesResult, onNavigate: (usage: Usage) => v
 
   element.replaceChildren(...rows)
   element.scrollTop = 0
-  show('usages')
+  show(tab)
 }
 
 function usageRow(usage: Usage, onNavigate: (usage: Usage) => void) {

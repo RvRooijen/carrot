@@ -1,39 +1,33 @@
-import { currentPath, flushSync } from '../documents'
-import { editor, monaco, pathOf } from '../editor'
+import { monaco } from '../editor'
 import { rpc } from '../rpc'
 
-// Types, parameters, locals, methods and fields/properties in their own color, from what Roslyn knows about each name.
-const kinds = ['roslyn-type', 'roslyn-interface', 'roslyn-parameter', 'roslyn-local', 'roslyn-method', 'roslyn-member']
+// Types, parameters, locals, methods and fields/properties in their own color, from what Roslyn knows about
+// each name. Applied as decorations on the file's model as soon as the file opens and after every edit reaches
+// the server; they stay on the model, so switching tabs shows them at once. (Monaco's semantic tokens wait
+// for their own debounce first, which showed as a flash of uncolored code on every open.) Colors: style.css.
 
-export function registerSemanticColors() {
-  monaco.languages.registerDocumentSemanticTokensProvider('csharp', {
-    getLegend: () => ({ tokenTypes: kinds, tokenModifiers: [] }),
+const classes = ['roslyn-type', 'roslyn-interface', 'roslyn-parameter', 'roslyn-local', 'roslyn-method', 'roslyn-member']
+const applied = new WeakMap<monaco.editor.ITextModel, string[]>()
 
-    async provideDocumentSemanticTokens(model) {
-      const path = pathOf(model.uri)
-      if (!path) return null
+export async function refreshColors(path: string) {
+  const model = monaco.editor.getModel(monaco.Uri.file(path))
+  if (!model) return
 
-      // The server has to have the text as it is now, or the positions are off.
-      if (model === editor.getModel() && path === currentPath()) await flushSync()
-      const version = model.getVersionId()
-      const result = await rpc('getClassifications', { path })
-      if (model.isDisposed() || model.getVersionId() !== version) return null
+  const version = model.getVersionId()
+  const result = await rpc('getClassifications', { path })
+  // Offsets belong to the text as it was; a newer refresh follows any edit.
+  if (model.isDisposed() || model.getVersionId() !== version) return
 
-      // Monaco wants each token relative to the one before it: line, column, length, kind, modifiers.
-      const data: number[] = []
-      let previousLine = 0
-      let previousColumn = 0
-      for (let i = 0; i < result.starts.length; i++) {
-        const position = model.getPositionAt(result.starts[i])
-        const line = position.lineNumber - 1
-        const column = position.column - 1
-        data.push(line - previousLine, line === previousLine ? column - previousColumn : column, result.lengths[i], result.kinds[i], 0)
-        previousLine = line
-        previousColumn = column
+  const decorations = result.starts.map((start, i) => {
+    const from = model.getPositionAt(start)
+    const to = model.getPositionAt(start + result.lengths[i])
+    return {
+      range: new monaco.Range(from.lineNumber, from.column, to.lineNumber, to.column),
+      options: {
+        inlineClassName: classes[result.kinds[i]],
+        stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges
       }
-      return { data: new Uint32Array(data) }
-    },
-
-    releaseDocumentSemanticTokens() {}
+    }
   })
+  applied.set(model, model.deltaDecorations(applied.get(model) ?? [], decorations))
 }

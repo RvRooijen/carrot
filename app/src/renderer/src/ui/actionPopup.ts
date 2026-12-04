@@ -33,6 +33,12 @@ export function showActionPopup(
       const item = document.createElement('div')
       item.className = 'item'
       item.textContent = action.title
+      if (action.detail) {
+        const detail = document.createElement('span')
+        detail.className = 'detail'
+        detail.textContent = action.detail
+        item.append(detail)
+      }
       item.onmouseenter = () => select(index)
       item.onmousedown = (e) => {
         e.preventDefault()

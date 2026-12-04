@@ -4,10 +4,11 @@ import { rpc } from '../rpc'
 import { toggle } from '../ui/bottomPanel'
 import { toggleProblems } from '../ui/problems'
 import { showSearch } from '../ui/searchPopup'
+import { showFind } from '../ui/findPopup'
 import { build, run, stop } from './buildRun'
-import { showGenerate, showSymbolActions } from './codeActions'
+import { safeDelete, showGenerate, showSymbolActions } from './codeActions'
 import { back, forward } from './history'
-import { findUsages } from './navigation'
+import { findUsages, goToDefinition } from './navigation'
 import { redo, undo } from './operations'
 
 export function registerKeybindings() {
@@ -24,11 +25,22 @@ export function registerKeybindings() {
     keybindings: [KeyMod.CtrlCmd | KeyCode.KeyY, KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyZ],
     run: redo
   })
+  editor.addAction({
+    id: 'ide.safeDelete',
+    label: 'Safe delete',
+    keybindings: [KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyCode.KeyD), KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyMod.CtrlCmd | KeyCode.KeyD)],
+    run: safeDelete
+  })
+  editor.addAction({ id: 'ide.goToDefinition', label: 'Go to definition', keybindings: [KeyCode.F12], run: goToDefinition })
   editor.addAction({ id: 'ide.findUsages', label: 'Find usages', keybindings: [KeyMod.Shift | KeyCode.F12], run: findUsages })
 
   // Captured on window so these also work when the editor does not have focus.
   const global: { matches: (e: KeyboardEvent) => boolean; run: () => void }[] = [
     { matches: (e) => e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '6', run: toggleProblems },
+    {
+      matches: (e) => e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f',
+      run: () => showFind(selectedOrWord(), (match) => openDocument(match.path, match.offset))
+    },
     { matches: (e) => e.ctrlKey && !e.shiftKey && !e.altKey && (e.code === 'Minus' || e.code === 'NumpadSubtract'), run: back },
     { matches: (e) => e.ctrlKey && e.shiftKey && !e.altKey && (e.code === 'Minus' || e.code === 'NumpadSubtract'), run: forward },
     { matches: (e) => e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '4', run: () => toggle('run') },
@@ -57,4 +69,13 @@ export function registerKeybindings() {
     },
     true
   )
+}
+
+// What to search for to start with: the selection if it is on one line, else the word at the cursor.
+function selectedOrWord() {
+  const model = editor.getModel()
+  const selection = editor.getSelection()
+  if (!model || !selection) return ''
+  if (!selection.isEmpty() && selection.startLineNumber === selection.endLineNumber) return model.getValueInRange(selection)
+  return model.getWordAtPosition(selection.getPosition())?.word ?? ''
 }

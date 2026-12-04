@@ -17,7 +17,14 @@ const bridge: IdeBridge = {
   onProcessOutput: (listener) => ipcRenderer.on('process:output', (_event, kind, text) => listener(kind, text)),
   onProcessExit: (listener) => ipcRenderer.on('process:exit', (_event, kind, code) => listener(kind, code)),
   onServerProgress: (listener) => ipcRenderer.on('server:progress', (_event, progress) => listener(progress)),
-  onNavigate: (listener) => ipcRenderer.on('navigate', (_event, direction) => listener(direction))
+  onNavigate: (listener) => ipcRenderer.on('navigate', (_event, direction) => listener(direction)),
+  onCloseRequested: (dirtyPaths, saveAll) => {
+    ipcRenderer.on('app:query-dirty', () => ipcRenderer.send('app:dirty', dirtyPaths()))
+    ipcRenderer.on('app:save-all', async () => {
+      await saveAll()
+      ipcRenderer.send('app:saved')
+    })
+  }
 }
 
 contextBridge.exposeInMainWorld('ide', bridge)

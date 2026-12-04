@@ -95,6 +95,7 @@ public record FileEdits(string Path, IReadOnlyList<TextEdit> Edits);
 // Edits are for the file the request came from; CreatedFiles are new files, already on disk.
 // WrittenFiles are files that were not open and were changed on disk directly, with their text before and after,
 // so the app can undo it.
+// DeletedFiles are gone from disk, with the text they had.
 public record MultiFileResult(
     bool Success,
     string? Message,
@@ -102,8 +103,10 @@ public record MultiFileResult(
     IReadOnlyList<FileEdits> OpenFileEdits,
     IReadOnlyList<string> CreatedFiles,
     WorkspaceInfo? Workspace,
-    IReadOnlyList<WrittenFile>? WrittenFiles = null);
+    IReadOnlyList<WrittenFile>? WrittenFiles = null,
+    IReadOnlyList<DeletedFile>? DeletedFiles = null);
 public record WrittenFile(string Path, string Before, string After);
+public record DeletedFile(string Path, string Text);
 public record CreateFileRequest(string Path, string Text);
 
 // Pushed to the app while the server works on something slow. Fraction is null when how far it is is not known.
@@ -137,8 +140,37 @@ public record SignatureParameter(int Start, int End, string? Documentation);
 
 // What Create dependency would do, to look at before applying: the new files whole, and per changed file the
 // lines that change with a line of context. Kind is " ", "-", "+", or "~" for skipped lines between changes.
-public record DependencyProposal(bool Success, string? Message, int ProposalId, IReadOnlyList<NewFilePreview> NewFiles, IReadOnlyList<FileChangePreview> Changes);
+// What a change across files would do. Usages are places that will break (Safe delete of something still used).
+// Removed lists what goes (declarations, arguments), to navigate to; Suggestions are what is left unused by
+// it, to delete along (Safe delete).
+public record ChangeProposal(
+    bool Success,
+    string? Message,
+    int ProposalId,
+    IReadOnlyList<NewFilePreview> NewFiles,
+    IReadOnlyList<FileChangePreview> Changes,
+    IReadOnlyList<string> DeletedFiles,
+    IReadOnlyList<Usage> Usages,
+    IReadOnlyList<Usage>? Removed = null,
+    IReadOnlyList<CleanupSuggestion>? Suggestions = null,
+    IReadOnlyList<CleanupSuggestion>? Lines = null,
+    IReadOnlyList<string>? EmptyFiles = null,
+    bool RemoveEmptyFiles = true);
+// Id identifies the symbol across requests (a documentation comment id); Included when it is part of this proposal.
+public record CleanupSuggestion(string Id, string Label, Usage Location, bool Included);
+// AlsoDelete: ids of unused members to delete along. Keep: ids of lines that use it to leave in place (they break).
+public record SafeDeleteRequest(string Path, int Offset, IReadOnlyList<string>? AlsoDelete = null, IReadOnlyList<string>? Keep = null, bool RemoveEmptyFiles = true);
 public record NewFilePreview(string Path, string Text);
 public record FileChangePreview(string Path, IReadOnlyList<DiffLine> Lines);
 public record DiffLine(string Kind, string Text);
 public record ApplyProposalRequest(int ProposalId, IReadOnlyList<string> OpenPaths);
+
+// Where F12 can go: one target goes straight there, several (an interface and its implementations) are a choice.
+public record DefinitionTargets(IReadOnlyList<DefinitionTarget> Targets, string? Message);
+// Line and Column (1-based) are set for library source from SourceLink, which is ReadOnly; Offset otherwise.
+public record DefinitionTarget(string Label, string Detail, string Path, int Offset, int Line, int Column, bool ReadOnly);
+
+// Ctrl+Shift+F: text in every file of the solution, open edits included.
+public record FindInFilesRequest(string Query, bool MatchCase, bool WholeWord, bool Regex);
+// Truncated is set when there were more matches than are returned.
+public record FindInFilesResult(IReadOnlyList<Usage> Matches, bool Truncated, string? Message);

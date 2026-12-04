@@ -5,7 +5,13 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Ide.Server.Rpc.Endpoints;
 
-public sealed class RefactoringEndpoints(WorkspaceState workspace, CreateDependency createDependency, UserRequests requests) : IRpcEndpoint
+public sealed class RefactoringEndpoints(
+    WorkspaceState workspace,
+    SymbolLocator locator,
+    CreateDependency createDependency,
+    SafeDelete safeDelete,
+    Proposals proposals,
+    UserRequests requests) : IRpcEndpoint
 {
     public async Task<ExtractMethodAnalysis> AnalyzeExtractMethod(SelectionRequest request)
     {
@@ -33,7 +39,7 @@ public sealed class RefactoringEndpoints(WorkspaceState workspace, CreateDepende
         }
     }
 
-    public async Task<DependencyProposal> ProposeDependency(CreateDependencyRequest request)
+    public async Task<ChangeProposal> ProposeDependency(CreateDependencyRequest request)
     {
         try
         {
@@ -41,20 +47,40 @@ public sealed class RefactoringEndpoints(WorkspaceState workspace, CreateDepende
         }
         catch (OperationCanceledException)
         {
-            return new DependencyProposal(false, "Cancelled", 0, [], []);
+            return Proposals.Refused("Cancelled");
         }
         catch (Exception e)
         {
             Console.Error.WriteLine(e);
-            return new DependencyProposal(false, e.Message, 0, [], []);
+            return Proposals.Refused(e.Message);
         }
     }
 
-    public async Task<MultiFileResult> ApplyDependency(ApplyProposalRequest request)
+    public async Task<ChangeProposal> ProposeSafeDelete(SafeDeleteRequest request)
+    {
+        if (workspace.Solution is not { } solution || await locator.SymbolAtAsync(request.Path, request.Offset) is not var (document, symbol, _))
+            return Proposals.Refused("No symbol at the cursor");
+        try
+        {
+            return await safeDelete.ProposeAsync(solution, document, symbol, request, requests.Next());
+        }
+        catch (OperationCanceledException)
+        {
+            return Proposals.Refused("Cancelled");
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return Proposals.Refused(e.Message);
+        }
+    }
+
+    // Applying or dropping whatever proposal was shown last (Create dependency, Safe delete, ...).
+    public async Task<MultiFileResult> ApplyProposal(ApplyProposalRequest request)
     {
         try
         {
-            return await createDependency.ApplyAsync(request);
+            return await proposals.ApplyAsync(request);
         }
         catch (Exception e)
         {
@@ -63,5 +89,5 @@ public sealed class RefactoringEndpoints(WorkspaceState workspace, CreateDepende
         }
     }
 
-    public void DiscardDependency(object? request = null) => createDependency.Discard();
+    public void DiscardProposal(object? request = null) => proposals.Discard();
 }

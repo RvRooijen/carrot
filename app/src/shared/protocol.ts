@@ -28,6 +28,8 @@ export interface SymbolInfo {
 export interface ActionInfo {
   id: string
   title: string
+  // Shown dimmed after the title, like the file of a target.
+  detail?: string
 }
 
 export interface TextEdit {
@@ -159,6 +161,8 @@ export interface MultiFileResult {
   workspace: WorkspaceInfo | null
   // Files that were not open and were changed on disk, with their text before and after.
   writtenFiles: { path: string; before: string; after: string }[] | null
+  // Gone from disk, with the text they had.
+  deletedFiles: { path: string; text: string }[] | null
 }
 
 // Names Roslyn knows the kind of, side by side; kinds index into ['type', 'interface', 'parameter', 'local', 'method', 'member'].
@@ -215,6 +219,43 @@ export interface ChangeProposal {
   proposalId: number
   newFiles: { path: string; text: string }[]
   changes: { path: string; lines: { kind: ' ' | '-' | '+' | '~'; text: string }[] }[]
+  deletedFiles: string[]
+  // Places that will break, like what still uses something being deleted.
+  usages: Usage[]
+  // What goes (declarations, arguments), to look at first.
+  removed: Usage[] | null
+  // What is left unused by it, to delete along; included when part of this proposal.
+  suggestions: Choice[] | null
+  // Lines that use what is deleted, going along unless unticked.
+  lines: Choice[] | null
+  // Files left empty, and whether they are deleted.
+  emptyFiles: string[] | null
+  removeEmptyFiles: boolean
+}
+
+export interface Choice {
+  id: string
+  label: string
+  location: Usage
+  included: boolean
+}
+
+export interface SafeDeleteChoices {
+  alsoDelete: string[]
+  keep: string[]
+  removeEmptyFiles: boolean
+}
+
+// Where F12 can go; several when it is an interface or abstract and has implementations to choose from.
+// line and column (1-based) are set instead of offset for library source, which is readOnly.
+export interface DefinitionTarget {
+  label: string
+  detail: string
+  path: string
+  offset: number
+  line: number
+  column: number
+  readOnly: boolean
 }
 
 export interface ServerApi {
@@ -244,12 +285,17 @@ export interface ServerApi {
   previewMethod(req: { path: string; offset: number } & MethodSpec): MethodPreview
   cancelPreview(req: Record<string, never>): void
   search(req: { query: string }): SearchResult[]
+  // truncated: there were more matches than came back.
+  findInFiles(req: { query: string; matchCase: boolean; wholeWord: boolean; regex: boolean }): { matches: Usage[]; truncated: boolean; message: string | null }
   goToDefinition(req: { path: string; offset: number }): DefinitionResult
+  getDefinitionTargets(req: { path: string; offset: number }): { targets: DefinitionTarget[]; message: string | null }
   // Works out Create dependency without writing anything; applyDependency writes it.
   proposeDependency(req: { path: string; offset: number; interfaceName: string; openPaths: string[] }): ChangeProposal
-  // openPaths: files open in the app; changes to the others are written to disk by the server.
-  applyDependency(req: { proposalId: number; openPaths: string[] }): MultiFileResult
-  discardDependency(req: Record<string, never>): void
+  // alsoDelete: unused members to delete along; keep: lines to leave (they break).
+  proposeSafeDelete(req: { path: string; offset: number } & Partial<SafeDeleteChoices>): ChangeProposal
+  // Applies the proposal shown last. openPaths: files the app holds; changes to the others are written to disk.
+  applyProposal(req: { proposalId: number; openPaths: string[] }): MultiFileResult
+  discardProposal(req: Record<string, never>): void
   analyzeExtractMethod(req: { path: string; start: number; length: number }): ExtractMethodAnalysis
   // apply false only builds the method text, for the preview.
   extractMethod(req: { path: string; start: number; length: number; apply: boolean } & ExtractMethodOptions): ExtractMethodResult
@@ -353,4 +399,6 @@ export interface IdeBridge {
   onServerProgress(listener: (progress: ProgressNotification) => void): void
   // The mouse's back and forward buttons.
   onNavigate(listener: (direction: 'back' | 'forward') => void): void
+  // Closing the window asks which files have unsaved changes, and may ask to save them all.
+  onCloseRequested(dirtyPaths: () => string[], saveAll: () => Promise<void>): void
 }

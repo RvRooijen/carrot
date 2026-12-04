@@ -40,6 +40,14 @@ npm run dev
 
 `npm run dev` bouwt eerst de server. Open een map met een `.slnx`, `.sln` of `.csproj`, bijvoorbeeld `sample/`.
 
+## Tests
+
+```
+dotnet test server.Tests
+```
+
+De tests draaien op een solution in memory (geen MSBuild, geen Claude) en dekken wat Roslyn doet: Extract method, Safe delete, completion, signature help, hover, kleuren, `///`, implementaties bij go to definition, Create dependency (wat het herkent en waar de registratie komt), types valideren, de diff in previews en formatteren in de stijl van de file.
+
 ## Run profiles
 
 Naast losse projecten kun je run profiles maken via "New profile..." onderin de run-dropdown; het potloodje naast een profile bewerkt het. Een profile staat in `.ide/run-profiles.json` naast de solution en is bedoeld om te committen. Je kiest de projecten, "Analyze project" leest de solution door met alleen read tools en geeft de keuzes die hij vond (environment, launch profiles, docker services, migrations, env file, ...) met een voorstel ingevuld. Daarna schrijft "Configure steps" de stappen op basis van je keuzes. Command-stappen moeten slagen voordat de volgende start, project-stappen blijven draaien. Secrets horen in de env file, niet in het profile.
@@ -51,6 +59,8 @@ Naast losse projecten kun je run profiles maken via "New profile..." onderin de 
 - Ctrl+T: zoeken naar files, types en members; Tab vult de naam aan, `naam:12` gaat naar regel 12
 - F12 / Ctrl+klik: naar de definitie; buiten de solution de echte source via SourceLink (read-only)
 - Shift+F12: usages zoeken
+- Ctrl+Shift+F: zoeken in alle files (Aa, hele woorden, regex)
+- Ctrl+R D: safe delete, met in de preview wat het nog gebruikt
 - Ctrl+- / Ctrl+Shift+-: terug en weer vooruit naar waar je was (ook de muisknoppen)
 - Ctrl+Shift+B: solution builden
 - Shift+F10: geselecteerde run configuratie starten

@@ -1,4 +1,4 @@
-import { forget, openInBackground } from '../documents'
+import { flushSync, forget, openInBackground, save } from '../documents'
 import { editor, monaco, pathOf } from '../editor'
 import { rpc } from '../rpc'
 import { renderSidebar } from '../ui/sidebar'
@@ -24,6 +24,8 @@ export interface Operation {
   source: { model: monaco.editor.ITextModel; versionBefore: number; versionAfter: number }
   others: OtherFile[]
   created: { path: string; text: string }[]
+  // Files it deleted, with their text to bring them back.
+  deleted: { path: string; text: string }[]
 }
 
 const done: Operation[] = []
@@ -31,7 +33,7 @@ const undone: Operation[] = []
 
 // Call right after the source file's edits went in, as one undo step.
 export function record(title: string, model: monaco.editor.ITextModel, versionBefore: number): Operation {
-  const operation: Operation = { title, source: { model, versionBefore, versionAfter: model.getAlternativeVersionId() }, others: [], created: [] }
+  const operation: Operation = { title, source: { model, versionBefore, versionAfter: model.getAlternativeVersionId() }, others: [], created: [], deleted: [] }
   done.push(operation)
   undone.length = 0
   return operation
@@ -52,6 +54,8 @@ export async function undo() {
     forget(created.path)
     renderSidebar(await rpc('deleteFile', { path: created.path }))
   }
+  for (const deleted of operation.deleted) renderSidebar(await rpc('createFile', { path: deleted.path, text: deleted.text }))
+  await saveTouched(operation)
   undone.push(operation)
   setStatus(`Undid ${operation.title}`)
 }
@@ -71,22 +75,37 @@ export async function redo() {
     await openInBackground(created.path)
   }
   for (const file of operation.others) await setText(file, file.before, file.after)
+  for (const deleted of operation.deleted) {
+    forget(deleted.path)
+    renderSidebar(await rpc('deleteFile', { path: deleted.path }))
+  }
+  await saveTouched(operation)
   done.push(operation)
   setStatus(`Redid ${operation.title}`)
 }
 
-// Only when the file still is what the command left (or found) there; changed since, it is left alone.
+// A command that created files is saved as a whole, also when it is undone or redone, so disk never holds
+// the new files without the code that uses them, or the other way around.
+async function saveTouched(operation: Operation) {
+  if (operation.created.length === 0 && operation.deleted.length === 0 && !operation.others.some((f) => !f.open)) return
+  const path = pathOf(operation.source.model.uri)
+  await flushSync()
+  if (path) await save(path)
+  for (const file of operation.others) if (file.open) await save(file.path)
+}
+
+// Only when the file still is what the command left (or found) there; changed since, it is left alone and the
+// status bar says so. A file the command changed through its model is changed back the same way; one it
+// changed on disk is changed on disk, and a model the app still holds of it follows.
 async function setText(file: OtherFile, expected: string, text: string) {
   const model = monaco.editor.getModel(monaco.Uri.file(file.path))
-  if (model && pathOf(model.uri)) {
-    if (model.getValue() !== expected) return
-    model.pushEditOperations([], [{ range: model.getFullModelRange(), text }], () => null)
-    await rpc('updateDocument', { path: file.path, text })
+  const current = file.open && model ? model.getValue() : await rpc('getDocumentText', { path: file.path })
+  if (current !== expected) {
+    setStatus(`${file.path.split(/[\\/]/).pop()} changed since, left as it is`)
     return
   }
 
-  const current = await rpc('getDocumentText', { path: file.path })
-  if (current !== expected) return
+  if (model) model.pushEditOperations([], [{ range: model.getFullModelRange(), text }], () => null)
   await rpc('updateDocument', { path: file.path, text })
-  await rpc('saveDocument', { path: file.path })
+  if (!file.open) await rpc('saveDocument', { path: file.path })
 }

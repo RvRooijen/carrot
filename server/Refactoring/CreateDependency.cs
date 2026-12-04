@@ -14,7 +14,7 @@ namespace Ide.Server.Refactoring;
 // Create dependency: the person writes `_exporterFactory.Create(format)` before it exists. Claude writes the
 // interface and class from how it is used and from the code around it; Roslyn injects it and registers it.
 // First as a proposal to look at, then applied.
-public sealed partial class CreateDependency(ClaudeCli claude, WorkspaceState workspace)
+public sealed partial class CreateDependency(ClaudeCli claude, WorkspaceState workspace, Proposals proposals)
 {
     const string SystemPrompt = """
         You create a dependency that C# code already uses but that does not exist yet.
@@ -29,30 +29,24 @@ public sealed partial class CreateDependency(ClaudeCli claude, WorkspaceState wo
         - No comments that explain what you did.
         """;
 
-    // A proposal waits here until it is applied or another one replaces it.
-    sealed record Pending(int Id, Solution Before, Solution After, DocumentId Source, IReadOnlyList<(string Path, string Text)> NewFiles, string Message);
-
-    Pending? pending;
-    int nextId;
-
     // Works it all out, writes nothing: the person sees the result first.
-    public async Task<DependencyProposal> ProposeAsync(CreateDependencyRequest request, CancellationToken cancellationToken)
+    public async Task<ChangeProposal> ProposeAsync(CreateDependencyRequest request, CancellationToken cancellationToken)
     {
         var document = workspace.GetDocument(request.Path);
         var target = await DependencyTarget.FindAsync(document, request.Offset, cancellationToken);
         if (target == null)
-            return Refused("There is no unknown dependency at the cursor");
+            return Proposals.Refused("There is no unknown dependency at the cursor");
 
         var interfaceName = request.InterfaceName.Trim();
         if (!SyntaxFacts.IsValidIdentifier(interfaceName) || interfaceName.Length < 2)
-            return Refused($"'{interfaceName}' is not a valid name");
+            return Proposals.Refused($"'{interfaceName}' is not a valid name");
         var className = interfaceName.Length > 1 && interfaceName[0] == 'I' && char.IsUpper(interfaceName[1]) ? interfaceName[1..] : interfaceName + "Implementation";
 
         var folder = Path.GetDirectoryName(document.FilePath)!;
         var interfacePath = Path.Combine(folder, interfaceName + ".cs");
         var classPath = Path.Combine(folder, className + ".cs");
         if (File.Exists(interfacePath) || File.Exists(classPath))
-            return Refused($"{interfaceName}.cs or {className}.cs already exists");
+            return Proposals.Refused($"{interfaceName}.cs or {className}.cs already exists");
 
         var model = (await document.GetSemanticModelAsync(cancellationToken))!;
         var consumer = model.GetDeclaredSymbol(target.Type, cancellationToken)!;
@@ -61,9 +55,9 @@ public sealed partial class CreateDependency(ClaudeCli claude, WorkspaceState wo
         var reply = await claude.RunAsync(SystemPrompt, await PromptAsync(document, model, target, interfaceName, className, ns, cancellationToken), folder, cancellationToken);
         var blocks = CodeBlock().Matches(reply).Select(m => m.Groups[1].Value.Trim() + "\n").ToList();
         if (blocks.Count < 2)
-            return Refused("Claude did not return an interface and a class");
+            return Proposals.Refused("Claude did not return an interface and a class");
         if (!Declares(blocks[0], interfaceName) || !Declares(blocks[1], className))
-            return Refused($"Claude's answer does not declare {interfaceName} and {className}");
+            return Proposals.Refused($"Claude's answer does not declare {interfaceName} and {className}");
 
         // The new files join the project, so the injection and registration below can bind to them,
         // formatted the way the file they are next to is.
@@ -81,73 +75,12 @@ public sealed partial class CreateDependency(ClaudeCli claude, WorkspaceState wo
         var registered = await RegisterAsync(solution, consumer, interfaceName, className, cancellationToken);
         solution = registered ?? solution;
 
-        var newFiles = new List<(string Path, string Text)>
-        {
-            (interfacePath, (await solution.GetDocument(withInterface.Id)!.GetTextAsync(cancellationToken)).ToString()),
-            (classPath, (await solution.GetDocument(withClass.Id)!.GetTextAsync(cancellationToken)).ToString()),
-        };
-
-        var changes = new List<FileChangePreview>();
-        foreach (var id in ChangedDocuments(before, solution))
-        {
-            var beforeText = (await before.GetDocument(id)!.GetTextAsync(cancellationToken)).ToString();
-            var afterText = (await solution.GetDocument(id)!.GetTextAsync(cancellationToken)).ToString();
-            changes.Add(new FileChangePreview(solution.GetDocument(id)!.FilePath!, LineDiff.Of(beforeText, afterText)));
-        }
-
         var message = registered != null
             ? $"Created {interfaceName} and {className}, injected and registered"
             : $"Created {interfaceName} and {className} and injected it; no DI registration found to put it next to";
-        var id2 = Interlocked.Increment(ref nextId);
-        pending = new Pending(id2, before, solution, document.Id, newFiles, message);
-        return new DependencyProposal(true, registered == null ? "No DI registration found to put it next to" : null, id2, newFiles.Select(f => new NewFilePreview(f.Path, f.Text)).ToList(), changes);
+        return await proposals.ProposeAsync(
+            before, solution, document.Id, message, registered == null ? "No DI registration found to put it next to" : null, [], cancellationToken);
     }
-
-    // Writes what was proposed, if nothing changed in the meantime.
-    public async Task<MultiFileResult> ApplyAsync(ApplyProposalRequest request)
-    {
-        if (pending is not { } proposal || proposal.Id != request.ProposalId)
-            return Failed("That proposal is gone");
-        pending = null;
-        if (workspace.Solution != proposal.Before)
-            return Failed("The code changed since the preview; run it again");
-
-        var openPaths = request.OpenPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var openFileEdits = new List<FileEdits>();
-        var writtenFiles = new List<WrittenFile>();
-        foreach (var id in ChangedDocuments(proposal.Before, proposal.After))
-        {
-            if (id == proposal.Source)
-                continue;
-            var before = proposal.Before.GetDocument(id)!;
-            var after = proposal.After.GetDocument(id)!;
-            if (openPaths.Contains(after.FilePath!))
-            {
-                openFileEdits.Add(new FileEdits(after.FilePath!, await Formatting.EditsAsync(after, before, CancellationToken.None)));
-            }
-            else
-            {
-                var beforeText = (await before.GetTextAsync()).ToString();
-                var afterText = (await after.GetTextAsync()).ToString();
-                await File.WriteAllTextAsync(after.FilePath!, afterText);
-                writtenFiles.Add(new WrittenFile(after.FilePath!, beforeText, afterText));
-            }
-        }
-
-        foreach (var (path, text) in proposal.NewFiles)
-            await File.WriteAllTextAsync(path, text);
-
-        var edits = await Formatting.EditsAsync(proposal.After.GetDocument(proposal.Source)!, proposal.Before.GetDocument(proposal.Source)!, CancellationToken.None);
-        workspace.Replace(proposal.After);
-        return new MultiFileResult(true, proposal.Message, edits, openFileEdits, proposal.NewFiles.Select(f => f.Path).ToList(), workspace.Describe(), writtenFiles);
-    }
-
-    public void Discard() => pending = null;
-
-    static IEnumerable<DocumentId> ChangedDocuments(Solution before, Solution after) =>
-        after.GetChanges(before).GetProjectChanges().SelectMany(p => p.GetChangedDocuments());
-
-    static DependencyProposal Refused(string message) => new(false, message, 0, [], []);
 
     async Task<string> PromptAsync(Document document, SemanticModel model, DependencyTarget target, string interfaceName, string className, string? ns, CancellationToken cancellationToken)
     {

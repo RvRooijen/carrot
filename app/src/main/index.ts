@@ -22,6 +22,8 @@ function createWindow() {
 
   window.maximize()
 
+  confirmCloseWithUnsavedFiles(window)
+
   // The mouse's side buttons arrive as app commands on Windows and Linux, not as clicks in the page.
   window.on('app-command', (_event, command) => {
     if (command === 'browser-backward') window.webContents.send('navigate', 'back')
@@ -33,6 +35,40 @@ function createWindow() {
   } else {
     window.loadFile(join(__dirname, '../renderer/index.html'))
   }
+}
+
+// Closing with files that have unsaved changes asks first: save them, close without saving, or stay.
+function confirmCloseWithUnsavedFiles(window: BrowserWindow) {
+  let closing = false
+  const ask = <T>(question: string, answer: string) =>
+    new Promise<T>((resolve) => {
+      ipcMain.once(answer, (_event, value: T) => resolve(value))
+      window.webContents.send(question)
+    })
+
+  window.on('close', async (event) => {
+    if (closing) return
+    event.preventDefault()
+
+    const dirty = await ask<string[]>('app:query-dirty', 'app:dirty')
+    if (dirty.length > 0) {
+      const names = dirty.map((p) => p.split(/[\\/]/).pop()).join('\n')
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'warning',
+        message: dirty.length === 1 ? '1 file has unsaved changes' : `${dirty.length} files have unsaved changes`,
+        detail: names,
+        buttons: ['Save', "Don't save", 'Cancel'],
+        defaultId: 0,
+        cancelId: 2,
+        noLink: true
+      })
+      if (response === 2) return
+      if (response === 0) await ask<void>('app:save-all', 'app:saved')
+    }
+
+    closing = true
+    window.close()
+  })
 }
 
 app.whenReady().then(() => {

@@ -42,7 +42,9 @@ static class App
         services.AddSingleton<MethodImplementer>();
         services.AddSingleton<MethodGenerator>();
         services.AddSingleton<RunProfileAdvisor>();
+        services.AddSingleton<Proposals>();
         services.AddSingleton<CreateDependency>();
+        services.AddSingleton<SafeDelete>();
 
         // The Alt+Enter menu: every registered action, filtered per symbol.
         services.AddSingleton<ISymbolAction, ImplementFromSignatureAction>();

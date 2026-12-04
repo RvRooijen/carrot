@@ -1,5 +1,6 @@
 import { editor, getOrCreateModel, isReadOnly, monaco } from './editor'
 import { rpc } from './rpc'
+import { refreshColors } from './commands/semanticColors'
 import { refreshFile, scheduleSolutionRefresh } from './ui/problems'
 import { markActive } from './ui/sidebar'
 import { activeTab, addTab, closeTab, dirtyPaths, isOpen, markSaved, showTab } from './ui/tabs'
@@ -22,8 +23,14 @@ export function currentPath() {
 export type Location = number | { line: number; column: number }
 
 export async function openDocument(path: string, at?: Location) {
-  const model = monaco.editor.getModel(monaco.Uri.file(path)) ?? getOrCreateModel(path, await rpc('getDocumentText', { path }))
+  const existing = monaco.editor.getModel(monaco.Uri.file(path))
+  const model = existing ?? getOrCreateModel(path, await rpc('getDocumentText', { path }))
   if (editor.getModel() !== model) await flushSync()
+
+  // A file opened for the first time gets its colors before it shows, as long as that takes only a moment;
+  // one that was open before still has them.
+  const colored = refreshColors(path)
+  if (!existing) await Promise.race([colored, new Promise((resolve) => setTimeout(resolve, 150))])
 
   showTab(path, model)
   activePath = path
@@ -65,6 +72,11 @@ export async function saveActive() {
 
 export async function save(path: string) {
   if (path === activePath) await flushSync()
+  // A file without a tab (its model kept from earlier) has no saved state to compare with: just write it.
+  if (!isOpen(path)) {
+    await rpc('saveDocument', { path })
+    return
+  }
   if (!dirtyPaths().includes(path)) return
   await rpc('saveDocument', { path })
   markSaved(path)
@@ -108,5 +120,6 @@ export async function flushSync() {
   syncPending = false
   await rpc('updateDocument', { path, text: model.getValue() })
   refreshFile(path)
+  refreshColors(path)
   scheduleSolutionRefresh()
 }

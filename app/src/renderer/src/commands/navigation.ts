@@ -1,5 +1,7 @@
 import { currentPath, flushSync, openDocument } from '../documents'
-import { currentOffset, editor, getOrCreateModel, markReadOnly, monaco, pathOf } from '../editor'
+import type { DefinitionTarget } from '../../../shared/protocol'
+import { currentOffset, cursorScreenPosition, editor, getOrCreateModel, markReadOnly, monaco, pathOf } from '../editor'
+import { showActionPopup } from '../ui/actionPopup'
 import { rpc } from '../rpc'
 import { whileRequested } from '../ui/busy'
 import { setStatus } from '../ui/status'
@@ -41,6 +43,58 @@ export function registerNavigation() {
       return true
     }
   })
+}
+
+// F12 and Ctrl+click. Monaco's definition provider above stays for the underline while holding Ctrl; going
+// there is done here, so an interface can offer its implementations to choose from first.
+export async function goToDefinition() {
+  const path = currentPath()
+  const offset = currentOffset()
+  if (!path || offset === null) return
+
+  await flushSync()
+  const { targets, message } = await rpc('getDefinitionTargets', { path, offset })
+  if (targets.length === 0) {
+    setStatus(message ?? 'No definition found')
+    return
+  }
+
+  let target: DefinitionTarget | undefined = targets[0]
+  if (targets.length > 1) {
+    const { x, y } = cursorScreenPosition()
+    const chosen = await showActionPopup(x, y, 'Go to', targets.map((t, i) => ({ id: String(i), title: t.label, detail: t.detail })))
+    editor.focus()
+    target = chosen ? targets[Number(chosen.id)] : undefined
+  }
+  if (!target) return
+
+  if (target.readOnly) markReadOnly(target.path)
+  await openDocument(target.path, target.line > 0 ? { line: target.line, column: target.column || 1 } : target.offset)
+}
+
+// Ctrl+click goes through goToDefinition too: the click is taken before Monaco's own handling sees it.
+export function interceptCtrlClick() {
+  const container = editor.getContainerDomNode()
+  const take = (e: PointerEvent | MouseEvent) => {
+    if (e.button !== 0 || !e.ctrlKey || e.shiftKey || e.altKey) return false
+    const target = editor.getTargetAtClientPoint(e.clientX, e.clientY)
+    if (target?.type !== monaco.editor.MouseTargetType.CONTENT_TEXT || !target.position) return false
+    e.preventDefault()
+    e.stopPropagation()
+    return target.position
+  }
+  container.addEventListener(
+    'pointerdown',
+    (e) => {
+      const position = take(e)
+      if (!position) return
+      editor.setPosition(position)
+      editor.focus()
+      goToDefinition()
+    },
+    true
+  )
+  container.addEventListener('mousedown', (e) => take(e), true)
 }
 
 // Shift+F12.

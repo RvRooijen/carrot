@@ -18,6 +18,39 @@ public static class SymbolNavigation
             : new DefinitionResult(location.SourceTree!.FilePath, location.SourceSpan.Start, null);
     }
 
+    static readonly SymbolDisplayFormat LabelFormat = SymbolDisplayFormat.MinimallyQualifiedFormat
+        .WithKindOptions(SymbolDisplayKindOptions.IncludeTypeKeyword)
+        .WithMemberOptions(SymbolDisplayMemberOptions.IncludeContainingType | SymbolDisplayMemberOptions.IncludeParameters)
+        .WithParameterOptions(SymbolDisplayParameterOptions.IncludeType);
+
+    // What implements an interface or interface member, derives from an abstract class, or overrides an abstract or
+    // virtual member: empty for anything else.
+    public static async Task<IReadOnlyList<DefinitionTarget>> ImplementationsAsync(Solution solution, ISymbol symbol, CancellationToken cancellationToken)
+    {
+        symbol = symbol.OriginalDefinition;
+        IEnumerable<ISymbol> found = symbol switch
+        {
+            INamedTypeSymbol { TypeKind: TypeKind.Interface } type => await SymbolFinder.FindImplementationsAsync(type, solution, cancellationToken: cancellationToken),
+            INamedTypeSymbol { IsAbstract: true, TypeKind: TypeKind.Class } type => await SymbolFinder.FindDerivedClassesAsync(type, solution, cancellationToken: cancellationToken),
+            IMethodSymbol or IPropertySymbol or IEventSymbol when symbol.ContainingType?.TypeKind == TypeKind.Interface
+                => await SymbolFinder.FindImplementationsAsync(symbol, solution, cancellationToken: cancellationToken),
+            IMethodSymbol or IPropertySymbol or IEventSymbol when symbol.IsAbstract || symbol.IsVirtual
+                => await SymbolFinder.FindOverridesAsync(symbol, solution, cancellationToken: cancellationToken),
+            _ => [],
+        };
+
+        return found
+            .SelectMany(s => SourceLocations(s).Take(1).Select(l => Target(s, l.SourceTree!.FilePath, l.SourceSpan.Start, null)))
+            .OrderBy(t => t.Label)
+            .ToList();
+    }
+
+    public static DefinitionTarget Target(ISymbol symbol, string path, int offset, string? note)
+    {
+        var file = Path.GetFileName(path);
+        return new DefinitionTarget(symbol.ToDisplayString(LabelFormat), note == null ? file : $"{note}, {file}", path, offset, 0, 0, false);
+    }
+
     public static async Task<UsagesResult> UsagesAsync(Solution solution, ISymbol symbol, CancellationToken cancellationToken)
     {
         var found = new List<(Location Location, bool IsDefinition)>();
