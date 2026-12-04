@@ -1,13 +1,12 @@
 import { monaco } from '../editor'
 import { rpc } from '../rpc'
+import { page, tabLabel, toggle } from './bottomPanel'
 import type { DiagnosticInfo } from '../../../shared/protocol'
 
-// Squiggles for open files and the Problems panel for the whole solution, both from Roslyn's in-memory state.
+// Squiggles for open files and the Problems page for the whole solution, both from Roslyn's in-memory state.
 
-const panel = document.getElementById('problems')!
-const header = panel.querySelector<HTMLElement>('.problems-header')!
-const counts = panel.querySelector<HTMLElement>('.counts')!
-const list = panel.querySelector<HTMLElement>('.problems-list')!
+const counts = tabLabel('problems').querySelector<HTMLElement>('.counts')!
+const list = page('problems').querySelector<HTMLElement>('.problems-list')!
 
 const severities = {
   error: monaco.MarkerSeverity.Error,
@@ -20,11 +19,10 @@ let navigate: (path: string, offset: number) => void = () => {}
 
 export function initProblems(onNavigate: (path: string, offset: number) => void) {
   navigate = onNavigate
-  header.onclick = toggleProblems
 }
 
 export function toggleProblems() {
-  panel.classList.toggle('collapsed')
+  toggle('problems')
 }
 
 export async function refreshFile(path: string) {

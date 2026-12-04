@@ -2,13 +2,18 @@
 
 export interface WorkspaceInfo {
   name: string
+  // The .sln/.slnx/.csproj that was opened; what Build builds.
+  path: string
   projects: ProjectInfo[]
   diagnostics: string[]
 }
 
 export interface ProjectInfo {
   name: string
+  filePath: string
   directory: string
+  // Builds an executable, so it can be a run configuration.
+  runnable: boolean
   files: string[]
 }
 
@@ -107,9 +112,17 @@ export type RpcMethod = keyof ServerApi
 export type RpcParams<M extends RpcMethod> = Parameters<ServerApi[M]>[0]
 export type RpcResult<M extends RpcMethod> = ReturnType<ServerApi[M]>
 
+export type ProcessKind = 'build' | 'run'
+
 export interface IdeBridge {
   rpc<M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>>
   openFolder(): Promise<string | null>
   getLastWorkspace(): Promise<string | null>
   setLastWorkspace(path: string): Promise<void>
+  build(path: string): Promise<void>
+  run(projectPath: string): Promise<void>
+  stop(kind: ProcessKind): Promise<void>
+  onProcessOutput(listener: (kind: ProcessKind, text: string) => void): void
+  // code is null when the process was killed.
+  onProcessExit(listener: (kind: ProcessKind, code: number | null) => void): void
 }

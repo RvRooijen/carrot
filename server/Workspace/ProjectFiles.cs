@@ -23,7 +23,8 @@ public static class ProjectFiles
                 var directory = Path.GetDirectoryName(p.FilePath) ?? "";
                 var documents = p.Documents.Select(d => d.FilePath).OfType<string>().Where(f => !IsBuildOutput(f));
                 var files = directory.Length > 0 ? InFolder(directory, projectDirectories) : [];
-                return new ProjectInfo(p.Name, directory, documents.Concat(files).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList());
+                var runnable = p.CompilationOptions?.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication;
+                return new ProjectInfo(p.Name, p.FilePath ?? "", directory, runnable, documents.Concat(files).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList());
             })
             .ToList();
     }

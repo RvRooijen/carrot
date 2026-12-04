@@ -1,3 +1,4 @@
+import { initBuildRun } from './commands/buildRun'
 import { registerKeybindings } from './commands/keybindings'
 import { initDocuments, openDocument, tabClosed } from './documents'
 import { initProblems } from './ui/problems'
@@ -10,6 +11,7 @@ import './symbolStatus'
 initDocuments({ onOpened: saveTabs })
 initTabs({ onActivate: (path) => openDocument(path), onClose: tabClosed })
 initProblems((path, offset) => openDocument(path, offset))
+initBuildRun()
 registerKeybindings()
 
 document.getElementById('open-folder')!.onclick = openFolder

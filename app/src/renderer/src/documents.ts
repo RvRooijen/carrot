@@ -2,7 +2,7 @@ import { editor, getOrCreateModel, monaco } from './editor'
 import { rpc } from './rpc'
 import { refreshFile, scheduleSolutionRefresh } from './ui/problems'
 import { markActive } from './ui/sidebar'
-import { activeTab, closeTab, markSaved, showTab } from './ui/tabs'
+import { activeTab, closeTab, dirtyPaths, markSaved, showTab } from './ui/tabs'
 import { setStatus } from './ui/status'
 
 // The open files: which one is active, and keeping the server's copy of the text in sync with the editor.
@@ -18,7 +18,10 @@ export function currentPath() {
   return activePath
 }
 
-export async function openDocument(path: string, offset?: number) {
+// Where to put the cursor: an offset from Roslyn, or a line and column from compiler output (both 1-based).
+export type Location = number | { line: number; column: number }
+
+export async function openDocument(path: string, at?: Location) {
   const model = monaco.editor.getModel(monaco.Uri.file(path)) ?? getOrCreateModel(path, await rpc('getDocumentText', { path }))
   if (editor.getModel() !== model) await flushSync()
 
@@ -28,8 +31,8 @@ export async function openDocument(path: string, offset?: number) {
   refreshFile(path)
   onOpened()
 
-  if (offset !== undefined) {
-    const position = model.getPositionAt(offset)
+  if (at !== undefined) {
+    const position = typeof at === 'number' ? model.getPositionAt(at) : new monaco.Position(at.line, at.column)
     editor.setPosition(position)
     editor.revealPositionInCenter(position)
   }
@@ -51,6 +54,15 @@ export async function saveActive() {
   await rpc('saveDocument', { path: activePath })
   markSaved(activePath)
   setStatus(`Saved ${activePath}`)
+}
+
+// Builds read from disk, so everything changed in the editor is written first.
+export async function saveAll() {
+  await flushSync()
+  for (const path of dirtyPaths()) {
+    await rpc('saveDocument', { path })
+    markSaved(path)
+  }
 }
 
 // Every send goes through flushSync, so the diagnostics always follow the text the server has.

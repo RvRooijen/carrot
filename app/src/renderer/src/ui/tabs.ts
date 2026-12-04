@@ -66,6 +66,15 @@ export function closeTab(path: string) {
   render()
 }
 
+export function dirtyPaths() {
+  return tabs
+    .filter((tab) => {
+      const model = monaco.editor.getModel(monaco.Uri.file(tab.path))
+      return model !== null && model.getAlternativeVersionId() !== tab.savedVersion
+    })
+    .map((tab) => tab.path)
+}
+
 export function markSaved(path: string) {
   const tab = tabs.find((t) => t.path === path)
   const model = monaco.editor.getModel(monaco.Uri.file(path))

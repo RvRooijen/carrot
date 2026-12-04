@@ -420,44 +420,130 @@ main {
   color: #888;
 }
 
-#problems {
+#bottom-panel {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  height: 180px;
+  height: 220px;
   border-top: 1px solid #3c3c3c;
   background: #252526;
 }
 
-#problems.collapsed {
+#bottom-panel.collapsed {
   height: auto;
 }
 
-#problems.collapsed .problems-list {
-  display: none;
+#bottom-panel.collapsed .panel-page {
+  display: none !important;
 }
 
-.problems-header {
+.panel-tabs {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.panel-tabs button {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px 10px;
+  gap: 8px;
+  padding: 4px 12px;
+  background: none;
+  border: none;
+  color: #999;
+  font: inherit;
   cursor: pointer;
-  user-select: none;
-  border-bottom: 1px solid #3c3c3c;
 }
 
-#problems.collapsed .problems-header {
-  border-bottom: none;
+.panel-tabs button:hover {
+  color: #ddd;
 }
 
-.problems-header .title {
-  font-weight: 600;
+#bottom-panel:not(.collapsed) .panel-tabs button.active {
+  color: #ddd;
+  box-shadow: inset 0 -2px 0 #2f65ca;
 }
 
-.problems-header .counts {
+.panel-tabs .counts {
   display: flex;
-  gap: 10px;
+  gap: 8px;
+}
+
+.panel-page {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid #3c3c3c;
+}
+
+.panel-page.active {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-page .output {
+  flex: 1;
+  margin: 0;
+  padding: 4px 10px;
+  overflow: auto;
+  font: 12px Consolas, monospace;
+  color: #ccc;
+  white-space: pre-wrap;
+}
+
+.output .link {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: #555;
+}
+
+.output .link.error {
+  color: #e06c75;
+}
+
+.output .link.warning {
+  color: #d6b656;
+}
+
+.state.running {
+  color: #5c9fd6;
+}
+
+.state.ok {
+  color: #6aab73;
+}
+
+.state.failed {
+  color: #e06c75;
+}
+
+.state.stopped {
+  color: #999;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+#toolbar select {
+  min-width: 180px;
+  padding: 2px 4px;
+  background: #3c3f41;
+  color: #ccc;
+  border: 1px solid #555;
+}
+
+#toolbar button:disabled,
+#toolbar select:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#toolbar button.run:not(:disabled) {
+  color: #6aab73;
+}
+
+#toolbar button.stop:not(:disabled) {
+  color: #e06c75;
 }
 
 .count.error,

@@ -31,7 +31,7 @@ public sealed class WorkspaceState
             ? (await workspace.OpenProjectAsync(target)).Solution
             : await workspace.OpenSolutionAsync(target);
 
-        return new WorkspaceInfo(Path.GetFileName(target), ProjectFiles.Describe(Solution), diagnostics);
+        return new WorkspaceInfo(Path.GetFileName(target), target, ProjectFiles.Describe(Solution), diagnostics);
     }
 
     public Document? TryGetDocument(string path)

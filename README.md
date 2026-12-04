@@ -41,6 +41,10 @@ npm run dev
 - Alt+Enter: acties voor het symbol onder de cursor
 - Alt+Insert: Generate, iets toevoegen aan de class waar de cursor in staat
 - Ctrl+T: zoeken naar files, types en members
+- Ctrl+Shift+B: solution builden
+- Shift+F10: geselecteerde run configuratie starten
+- Ctrl+F2: stoppen
+- Alt+4: Run panel
 - Alt+6: Problems panel
 - Ctrl+F4: tab sluiten
 - Ctrl+S: opslaan

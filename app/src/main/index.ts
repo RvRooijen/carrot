@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
+import { build, run, stop, stopAll } from './processes'
 import { startServer, type Server } from './server'
 import { readSettings, updateSettings } from './settings'
 
@@ -43,10 +44,15 @@ app.whenReady().then(() => {
   ipcMain.handle('getLastWorkspace', () => readSettings().lastWorkspace ?? null)
   ipcMain.handle('setLastWorkspace', (_event, path: string) => updateSettings({ lastWorkspace: path }))
 
+  ipcMain.handle('build', (event, path: string) => build(event.sender, path))
+  ipcMain.handle('run', (event, projectPath: string) => run(event.sender, projectPath))
+  ipcMain.handle('stop', (_event, kind: 'build' | 'run') => stop(kind))
+
   createWindow()
 })
 
 app.on('window-all-closed', () => {
+  stopAll()
   server?.dispose()
   app.quit()
 })
