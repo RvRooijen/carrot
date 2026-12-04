@@ -18,7 +18,7 @@ import './symbolStatus'
 
 initDocuments({ onOpened: saveTabs })
 initSidebar({ onOpen: (path) => openDocument(path), onContextMenu: showExplorerMenu })
-initTabs({ onActivate: (path) => openDocument(path), onClose: tabClosed })
+initTabs({ onActivate: (path) => openDocument(path), onClose: tabClosed, onReorder: saveTabs })
 initProblems((path, offset) => openDocument(path, offset))
 initBuildRun()
 registerKeybindings()

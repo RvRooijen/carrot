@@ -1234,3 +1234,11 @@ body.resizing-y * {
     transform: rotate(360deg);
   }
 }
+
+.tab.dragging {
+  position: relative;
+  z-index: 1;
+  background: #333;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.5);
+  cursor: grabbing;
+}
