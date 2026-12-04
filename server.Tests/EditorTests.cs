@@ -159,3 +159,21 @@ public class EditorTests
         Assert.Contains("\n\t\ta = 1;\n", await TestCode.TextAsync(formatted));
     }
 }
+
+public class TemplateContextTests
+{
+    [Theory]
+    [InlineData("class C { prop$$ }", "member", "C")]
+    [InlineData("class C { void M() { foreach$$ } }", "statement", "C")]
+    [InlineData("class C { int M() => cw$$; }", "none", "C")]
+    [InlineData("cw$$", "statement", null)]
+    public async Task The_cursor_is_among_members_or_statements(string code, string context, string? typeName)
+    {
+        var test = TestCode.Create(code);
+
+        var result = await Ide.Server.Templates.TemplateContexts.AtAsync(test.Document("Test.cs"), test.Marker("Test.cs"), CancellationToken.None);
+
+        Assert.Equal(context, result.Context);
+        Assert.Equal(typeName, result.TypeName);
+    }
+}

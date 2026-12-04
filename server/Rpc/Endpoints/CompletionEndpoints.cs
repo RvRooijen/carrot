@@ -1,5 +1,6 @@
 using Ide.Server.Common;
 using Ide.Server.Completion;
+using Ide.Server.Templates;
 using Ide.Server.Workspace;
 
 namespace Ide.Server.Rpc.Endpoints;
@@ -18,12 +19,20 @@ public sealed class CompletionEndpoints(WorkspaceState workspace, Completions co
 
         try
         {
-            return await completions.GetAsync(document, request.Offset, request.TriggerCharacter, cancellationToken);
+            var list = await completions.GetAsync(document, request.Offset, request.TriggerCharacter, cancellationToken);
+            var context = await TemplateContexts.AtAsync(document, request.Offset, cancellationToken);
+            return list with { Context = context.Context, TypeName = context.TypeName };
         }
         catch (OperationCanceledException)
         {
             return new CompletionList(0, request.Offset, 0, []);
         }
+    }
+
+    public async Task<TemplateContext> GetTemplateContext(PositionRequest request)
+    {
+        var document = workspace.TryGetDocument(request.Path);
+        return document == null ? new TemplateContext("none", null) : await TemplateContexts.AtAsync(document, request.Offset, CancellationToken.None);
     }
 
     public Task<CompletionDetails> GetCompletionDetails(CompletionDetailsRequest request) =>

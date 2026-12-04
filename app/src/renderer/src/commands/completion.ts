@@ -1,6 +1,8 @@
 import { currentPath, flushSync } from '../documents'
 import { editor, monaco, pathOf } from '../editor'
 import { rpc } from '../rpc'
+import type { CompletionEntry } from '../../../shared/protocol'
+import { templateItems } from './templates'
 
 // IntelliSense: parameter hints while typing a call, and Roslyn's completion list, filtered and sorted by Monaco as you type. The details of an item
 // (documentation, and edits like a using for a type from another namespace) are fetched when it is selected.
@@ -60,10 +62,16 @@ export function registerCompletion() {
       const end = model.getPositionAt(list.spanStart + list.spanLength)
       const range = new monaco.Range(start.lineNumber, start.column, end.lineNumber, Math.max(end.column, position.column))
 
+      // A method goes in with its parentheses and the cursor between them, unless they are already there.
+      const followedByParenthesis = model.getValueInRange(new monaco.Range(end.lineNumber, end.column, end.lineNumber, end.column + 1)) === '('
+      const withParentheses = (entry: CompletionEntry) => entry.kind === 'method' && !followedByParenthesis
+
       const suggestions: Item[] = list.items.map((entry, index) => ({
         label: { label: entry.label, detail: entry.labelSuffix ?? undefined, description: entry.description ?? undefined },
         kind: kinds[entry.kind] ?? monaco.languages.CompletionItemKind.Text,
-        insertText: entry.label,
+        insertText: withParentheses(entry) ? `${escapeSnippet(entry.label)}($0)` : entry.label,
+        insertTextRules: withParentheses(entry) ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet : undefined,
+        command: withParentheses(entry) ? { id: 'editor.action.triggerParameterHints', title: 'Parameter hints' } : undefined,
         filterText: entry.filterText,
         sortText: entry.sortText,
         preselect: entry.preselect,
@@ -72,7 +80,10 @@ export function registerCompletion() {
         index,
         model
       }))
-      return { suggestions }
+      // Live templates that fit here go in the same list.
+      const word = model.getWordUntilPosition(position)
+      const templateRange = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, position.column)
+      return { suggestions: [...templateItems(list.context, list.typeName, templateRange), ...suggestions] }
     },
 
     async resolveCompletionItem(item) {
@@ -83,7 +94,13 @@ export function registerCompletion() {
         const [signature, ...rest] = details.documentation.split(/\r?\n/)
         item.documentation = { value: `\`\`\`csharp\n${signature}\n\`\`\`\n\n${rest.join('\n')}` }
       }
-      if (details.insertText) item.insertText = details.insertText
+      // A plain name keeps the parentheses added above; a change of its own (an override, ...) replaces it.
+      const label = typeof item.label === 'string' ? item.label : item.label.label
+      if (details.insertText && details.insertText !== label) {
+        item.insertText = details.insertText
+        item.insertTextRules = undefined
+        item.command = undefined
+      }
       if (details.additionalEdits.length && !model.isDisposed()) {
         item.additionalTextEdits = details.additionalEdits.map((edit) => {
           const start = model.getPositionAt(edit.start)
@@ -126,4 +143,9 @@ export function registerSignatureHelp() {
       }
     }
   })
+}
+
+// $ and } mean something in a snippet.
+function escapeSnippet(text: string) {
+  return text.replace(/[$}\\]/g, '\\$&')
 }

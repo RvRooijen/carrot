@@ -61,6 +61,7 @@ Naast losse projecten kun je run profiles maken via "New profile..." onderin de 
 - Shift+F12: usages zoeken
 - Ctrl+Shift+F: zoeken in alle files (Aa, hele woorden, regex)
 - Ctrl+R D: safe delete, met in de preview wat het nog gebruikt
+- Tab na een afkorting: live template (`prop`, `propg`, `field`, `ctor`, `method`, `if`, `else`, `foreach`, `for`, `while`, `try`, `using`, `cw`); staan ook in de completion-lijst
 - Ctrl+- / Ctrl+Shift+-: terug en weer vooruit naar waar je was (ook de muisknoppen)
 - Ctrl+Shift+B: solution builden
 - Shift+F10: geselecteerde run configuratie starten

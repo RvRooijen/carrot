@@ -126,7 +126,10 @@ public record HoverResult(string? Markdown, int SpanStart, int SpanLength);
 // TriggerCharacter is the character typed that asked for completion, or null when asked for explicitly (Ctrl+Space).
 public record CompletionRequest(string Path, int Offset, string? TriggerCharacter);
 // Items share one replacement span. ListId and the item's index identify it when its details are asked for.
-public record CompletionList(int ListId, int SpanStart, int SpanLength, IReadOnlyList<CompletionEntry> Items);
+// Context says where the cursor is for live templates: "member" (in a type body), "statement" (in a body of
+// code) or "none"; TypeName is the type it is in.
+public record CompletionList(int ListId, int SpanStart, int SpanLength, IReadOnlyList<CompletionEntry> Items, string Context = "none", string? TypeName = null);
+public record TemplateContext(string Context, string? TypeName);
 public record CompletionEntry(string Label, string? LabelSuffix, string? Description, string Kind, string FilterText, string SortText, bool Preselect);
 public record CompletionDetailsRequest(int ListId, int Index);
 // The full text change of the item, with what else it changes (a using directive) as AdditionalEdits.

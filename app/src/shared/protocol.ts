@@ -188,7 +188,13 @@ export interface CompletionList {
   spanStart: number
   spanLength: number
   items: CompletionEntry[]
+  // Where the cursor is, for live templates, and the type it is in.
+  context: TemplateContextKind
+  typeName: string | null
 }
+
+export type TemplateContextKind = 'member' | 'statement' | 'none'
+
 
 export interface CompletionDetails {
   documentation: string | null
@@ -271,6 +277,7 @@ export interface ServerApi {
   // triggerCharacter: what was typed to ask for completion, null when asked for explicitly.
   getCompletions(req: { path: string; offset: number; triggerCharacter: string | null }): CompletionList
   getCompletionDetails(req: { listId: number; index: number }): CompletionDetails
+  getTemplateContext(req: { path: string; offset: number }): { context: TemplateContextKind; typeName: string | null }
   // null outside a call.
   getSignatureHelp(req: { path: string; offset: number }): SignatureHelpResult | null
   // markdown is null when there is nothing to show.

@@ -5,6 +5,7 @@ import { initHistory } from './commands/history'
 import { registerHover } from './commands/hover'
 import { registerSmartEnter } from './commands/smartEnter'
 import { registerTypingTriggers } from './commands/typingTriggers'
+import { registerTemplateTab } from './commands/templates'
 import { registerKeybindings } from './commands/keybindings'
 import { interceptCtrlClick, registerNavigation } from './commands/navigation'
 import { initDocuments, openDocument, saveAll, tabClosed } from './documents'
@@ -31,6 +32,7 @@ registerCompletion()
 registerSignatureHelp()
 registerSmartEnter()
 registerTypingTriggers()
+registerTemplateTab()
 registerNavigation()
 interceptCtrlClick()
 
