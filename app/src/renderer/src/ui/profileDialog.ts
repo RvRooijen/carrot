@@ -1,4 +1,4 @@
-import { monaco } from '../editor'
+import { editorDefaults, monaco } from '../editor'
 import { rpc } from '../rpc'
 import type { RunOption, RunProfile, WorkspaceInfo } from '../../../shared/protocol'
 
@@ -77,10 +77,8 @@ export function showProfileDialog(options: ProfileDialogOptions): Promise<Profil
 
     document.body.append(overlay)
     const stepsEditor = monaco.editor.create($('.steps-editor'), {
+      ...editorDefaults,
       language: 'json',
-      theme: 'vs-dark',
-      automaticLayout: true,
-      minimap: { enabled: false },
       fontSize: 13,
       scrollBeyondLastLine: false,
       tabSize: 2

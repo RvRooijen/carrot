@@ -179,6 +179,8 @@ export interface IdeBridge {
   getLastWorkspace(): Promise<string | null>
   setLastWorkspace(path: string): Promise<void>
   showInFolder(path: string): Promise<void>
+  // Only http and https.
+  openExternal(url: string): Promise<void>
   build(path: string): Promise<void>
   run(projectPath: string): Promise<void>
   stop(kind: ProcessKind): Promise<void>

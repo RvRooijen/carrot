@@ -2,6 +2,47 @@
   box-sizing: border-box;
 }
 
+/* Scrollbars, the same everywhere: a track that is only a shade off the background, with the handle inset.
+   Monaco's own scrollbars take these values too (editor.ts reads the variables). */
+:root {
+  --scrollbar-size: 10px;
+  --scrollbar-track: #ffffff08;
+  --scrollbar-thumb: #ffffff26;
+  --scrollbar-thumb-hover: #ffffff40;
+  --scrollbar-thumb-active: #ffffff55;
+}
+
+::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner,
+.monaco-scrollable-element > .scrollbar {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb,
+.monaco-scrollable-element > .scrollbar > .slider {
+  border: 2px solid transparent;
+  border-radius: var(--scrollbar-size);
+  /* Monaco sets its slider color with the background shorthand, which would reset the clip. */
+  background-clip: padding-box !important;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
+}
+
 html,
 body {
   margin: 0;
@@ -114,14 +155,6 @@ main {
   overflow-y: hidden;
   background: #252526;
   border-bottom: 1px solid #3c3c3c;
-}
-
-#tabs::-webkit-scrollbar {
-  height: 3px;
-}
-
-#tabs::-webkit-scrollbar-thumb {
-  background: #555;
 }
 
 .tab {
@@ -490,18 +523,43 @@ main {
   white-space: pre-wrap;
 }
 
+.output .error {
+  color: #e06c75;
+}
+
+.output .warning {
+  color: #d6b656;
+}
+
+.output .success {
+  color: #6aab73;
+  font-weight: 600;
+}
+
+.output .step {
+  margin-top: 4px;
+  color: #7fb8ee;
+  font-weight: 600;
+}
+
+.output .command {
+  color: #888;
+}
+
 .output .link {
   cursor: pointer;
   text-decoration: underline;
   text-decoration-color: #555;
 }
 
-.output .link.error {
-  color: #e06c75;
+.output .prefix {
+  font-weight: 600;
 }
 
-.output .link.warning {
-  color: #d6b656;
+.output .url {
+  color: #5c9fd6;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .state.running {

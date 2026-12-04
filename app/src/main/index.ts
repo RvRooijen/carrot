@@ -44,6 +44,9 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('showInFolder', (_event, path: string) => shell.showItemInFolder(path))
+  ipcMain.handle('openExternal', (_event, url: string) => {
+    if (/^https?:\/\//i.test(url)) return shell.openExternal(url)
+  })
   ipcMain.handle('getLastWorkspace', () => readSettings().lastWorkspace ?? null)
   ipcMain.handle('setLastWorkspace', (_event, path: string) => updateSettings({ lastWorkspace: path }))
 

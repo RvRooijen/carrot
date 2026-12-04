@@ -17,7 +17,7 @@ const sessions = new Map<ProcessKind, Session>()
 export function build(target: WebContents, path: string) {
   stop('build')
   const session = begin('build')
-  spawnIn(target, 'build', session, 'dotnet', ['build', path, '-nologo'], { cwd: dirname(path) }).then((code) =>
+  spawnIn(target, 'build', session, 'dotnet', ['build', path, '-nologo', '-consoleLoggerParameters:ForceConsoleColor'], { cwd: dirname(path) }).then((code) =>
     end(target, 'build', session, code)
   )
 }
@@ -122,7 +122,14 @@ function spawnIn(
   options: { cwd: string; env?: NodeJS.ProcessEnv; shell?: boolean; prefix?: string }
 ): Promise<number | null> {
   return new Promise((resolveExit) => {
-    const env = { ...(options.env ?? process.env), DOTNET_CLI_UI_LANGUAGE: 'en', DOTNET_NOLOGO: '1' }
+    // Output goes through a pipe, so the processes would leave out their colors without being told otherwise.
+    const env = {
+      ...(options.env ?? process.env),
+      DOTNET_CLI_UI_LANGUAGE: 'en',
+      DOTNET_NOLOGO: '1',
+      DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION: '1',
+      FORCE_COLOR: '1'
+    }
     if (!options.prefix) output(target, which, `> ${[command, ...args].join(' ')}\n`)
 
     const proc = spawn(command, args, { cwd: options.cwd, env, shell: options.shell })

@@ -6,12 +6,34 @@ self.MonacoEnvironment = {
   getWorker: () => new EditorWorker()
 }
 
-export const editor = monaco.editor.create(document.getElementById('editor')!, {
-  theme: 'vs-dark',
+// Every Monaco editor in the app uses these, so its scrollbars look like the rest (see the variables in style.css).
+const css = getComputedStyle(document.documentElement)
+const variable = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
+const scrollbarSize = parseInt(variable('--scrollbar-size', '10px'))
+
+monaco.editor.defineTheme('ide-dark', {
+  base: 'vs-dark',
+  inherit: true,
+  rules: [],
+  colors: {
+    'scrollbar.shadow': '#00000000',
+    'scrollbarSlider.background': variable('--scrollbar-thumb', '#ffffff26'),
+    'scrollbarSlider.hoverBackground': variable('--scrollbar-thumb-hover', '#ffffff40'),
+    'scrollbarSlider.activeBackground': variable('--scrollbar-thumb-active', '#ffffff55')
+  }
+})
+
+export const editorDefaults: monaco.editor.IStandaloneEditorConstructionOptions = {
+  theme: 'ide-dark',
   automaticLayout: true,
+  minimap: { enabled: false },
+  scrollbar: { verticalScrollbarSize: scrollbarSize, horizontalScrollbarSize: scrollbarSize, useShadows: false }
+}
+
+export const editor = monaco.editor.create(document.getElementById('editor')!, {
+  ...editorDefaults,
   fontFamily: 'JetBrains Mono, Consolas, monospace',
-  fontSize: 14,
-  minimap: { enabled: false }
+  fontSize: 14
 })
 
 export function getOrCreateModel(path: string, text: string) {

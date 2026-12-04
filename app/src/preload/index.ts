@@ -7,6 +7,7 @@ const bridge: IdeBridge = {
   getLastWorkspace: () => ipcRenderer.invoke('getLastWorkspace'),
   setLastWorkspace: (path) => ipcRenderer.invoke('setLastWorkspace', path),
   showInFolder: (path) => ipcRenderer.invoke('showInFolder', path),
+  openExternal: (url) => ipcRenderer.invoke('openExternal', url),
   build: (path) => ipcRenderer.invoke('build', path),
   run: (projectPath) => ipcRenderer.invoke('run', projectPath),
   stop: (kind) => ipcRenderer.invoke('stop', kind),
