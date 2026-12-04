@@ -1,6 +1,6 @@
 // The panel under the editor with one page per tool: Problems, Build and Run.
 
-export type PanelTab = 'problems' | 'build' | 'run'
+export type PanelTab = 'problems' | 'build' | 'run' | 'usages'
 
 const panel = document.getElementById('bottom-panel')!
 let current: PanelTab = 'problems'

@@ -47,6 +47,7 @@ static class App
         services.AddSingleton<IRpcEndpoint, EditorEndpoints>();
         services.AddSingleton<IRpcEndpoint, GenerateEndpoints>();
         services.AddSingleton<IRpcEndpoint, SearchEndpoints>();
+        services.AddSingleton<IRpcEndpoint, NavigationEndpoints>();
         services.AddSingleton<IRpcEndpoint, ProblemsEndpoints>();
         services.AddSingleton<IRpcEndpoint, RunProfileEndpoints>();
         services.AddSingleton<RpcServer>();

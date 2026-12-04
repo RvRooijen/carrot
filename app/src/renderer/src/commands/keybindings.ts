@@ -6,6 +6,7 @@ import { toggleProblems } from '../ui/problems'
 import { showSearch } from '../ui/searchPopup'
 import { build, run, stop } from './buildRun'
 import { showGenerate, showSymbolActions } from './codeActions'
+import { findUsages } from './navigation'
 
 export function registerKeybindings() {
   const { KeyMod, KeyCode } = monaco
@@ -14,6 +15,7 @@ export function registerKeybindings() {
   editor.addAction({ id: 'ide.closeTab', label: 'Close tab', keybindings: [KeyMod.CtrlCmd | KeyCode.F4], run: closeActive })
   editor.addAction({ id: 'ide.actions', label: 'Symbol actions', keybindings: [KeyMod.Alt | KeyCode.Enter], run: showSymbolActions })
   editor.addAction({ id: 'ide.generate', label: 'Generate', keybindings: [KeyMod.Alt | KeyCode.Insert], run: showGenerate })
+  editor.addAction({ id: 'ide.findUsages', label: 'Find usages', keybindings: [KeyMod.Shift | KeyCode.F12], run: findUsages })
 
   // Captured on window so these also work when the editor does not have focus.
   const global: { matches: (e: KeyboardEvent) => boolean; run: () => void }[] = [
@@ -27,7 +29,8 @@ export function registerKeybindings() {
       run: () =>
         showSearch({
           search: (query) => rpc('search', { query }),
-          onChoose: (result) => openDocument(result.path, result.kind === 'file' ? undefined : result.offset)
+          onChoose: (result, line) =>
+            openDocument(result.path, line !== undefined ? { line, column: 1 } : result.kind === 'file' ? undefined : result.offset)
         })
     }
   ]

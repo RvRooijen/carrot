@@ -36,9 +36,17 @@ export const editor = monaco.editor.create(document.getElementById('editor')!, {
   fontSize: 14
 })
 
+// The path as the server knows it, per model: Uri.fsPath would lowercase the drive letter.
+const paths = new Map<string, string>()
+
 export function getOrCreateModel(path: string, text: string) {
   const uri = monaco.Uri.file(path)
+  paths.set(uri.toString(), path)
   return monaco.editor.getModel(uri) ?? monaco.editor.createModel(text, languageFor(path), uri)
+}
+
+export function pathOf(uri: monaco.Uri) {
+  return paths.get(uri.toString()) ?? null
 }
 
 const xmlExtensions = ['.csproj', '.props', '.targets', '.slnx', '.config', '.resx', '.xaml']

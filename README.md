@@ -45,7 +45,9 @@ Naast losse projecten kun je run profiles maken via "New profile..." onderin de 
 
 - Alt+Enter: acties voor het symbol onder de cursor
 - Alt+Insert: Generate, iets toevoegen aan de class waar de cursor in staat
-- Ctrl+T: zoeken naar files, types en members
+- Ctrl+T: zoeken naar files, types en members; Tab vult de naam aan, `naam:12` gaat naar regel 12
+- F12 / Ctrl+klik: naar de definitie
+- Shift+F12: usages zoeken
 - Ctrl+Shift+B: solution builden
 - Shift+F10: geselecteerde run configuratie starten
 - Ctrl+F2: stoppen

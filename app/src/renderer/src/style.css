@@ -82,6 +82,7 @@ main {
 
 #sidebar {
   width: 260px;
+  flex-shrink: 0;
   overflow: auto;
   padding: 6px 0;
   background: #252526;
@@ -463,7 +464,7 @@ main {
 }
 
 #bottom-panel.collapsed {
-  height: auto;
+  height: auto !important;
 }
 
 #bottom-panel.collapsed .panel-page {
@@ -968,4 +969,125 @@ main {
 
 .dialog.profiles .claude-status {
   color: #888;
+}
+
+.usages {
+  flex: 1;
+  overflow: auto;
+  font-size: 12px;
+}
+
+.usages-header {
+  padding: 4px 10px;
+  color: #888;
+}
+
+.usage-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 2px;
+  white-space: nowrap;
+}
+
+.usage-file .icon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+}
+
+.usage-file svg {
+  width: 16px;
+  height: 16px;
+}
+
+.usage-file .name {
+  font-weight: 600;
+}
+
+.usage-file .directory,
+.usage-file .count {
+  color: #888;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.usage {
+  display: flex;
+  gap: 12px;
+  padding: 1px 10px 1px 32px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: Consolas, monospace;
+}
+
+.usage:hover {
+  background: #2a2d2e;
+}
+
+.usage .line {
+  width: 36px;
+  flex-shrink: 0;
+  text-align: right;
+  color: #888;
+}
+
+.usage .code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.usage mark {
+  background: #3a4a6a;
+  color: inherit;
+  border-radius: 2px;
+}
+
+.usage.definition mark {
+  background: #5a4a2a;
+}
+
+.panel-tabs .count {
+  color: #888;
+}
+
+/* Drag handles on the borders between areas. Thin, wider to grab than they look. */
+.splitter {
+  position: relative;
+  z-index: 10;
+  flex-shrink: 0;
+  background: transparent;
+}
+
+.splitter.vertical {
+  width: 5px;
+  margin: 0 -3px 0 -2px;
+  cursor: col-resize;
+}
+
+.splitter.horizontal {
+  height: 5px;
+  margin: -2px 0 -3px;
+  cursor: row-resize;
+}
+
+.splitter:hover,
+.splitter.dragging {
+  background: #2f65ca;
+}
+
+#editor-area:has(#bottom-panel.collapsed) #panel-splitter {
+  display: none;
+}
+
+body.resizing-x,
+body.resizing-x * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+body.resizing-y,
+body.resizing-y * {
+  cursor: row-resize !important;
+  user-select: none;
 }

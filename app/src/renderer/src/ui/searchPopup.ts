@@ -2,12 +2,19 @@ import type { SearchResult } from '../../../shared/protocol'
 
 export interface SearchOptions {
   search: (query: string) => Promise<SearchResult[]>
-  onChoose: (result: SearchResult) => void
+  // line: from a `:12` after the name.
+  onChoose: (result: SearchResult, line?: number) => void
+}
+
+// `OrderService.cs:12` is a search for OrderService.cs that goes to line 12. A bare `:` while typing it is left out too.
+function parse(value: string) {
+  const match = /^(.*?):(\d*)$/.exec(value)
+  return match ? { query: match[1], line: match[2] ? Number(match[2]) : undefined } : { query: value, line: undefined }
 }
 
 let open: HTMLElement | null = null
 
-// Ctrl+T: type to search files, types and members; Enter goes there.
+// Ctrl+T: type to search files, types and members; Tab completes the selected name, Enter goes there.
 export function showSearch(options: SearchOptions) {
   if (open) {
     open.querySelector('input')?.focus()
@@ -18,7 +25,7 @@ export function showSearch(options: SearchOptions) {
   overlay.className = 'search-overlay'
   overlay.innerHTML = `
     <div class="search">
-      <input spellcheck="false" placeholder="Search files, types and members" />
+      <input spellcheck="false" placeholder="Search files, types and members (name:line goes to a line)" />
       <div class="search-results"></div>
     </div>`
 
@@ -57,7 +64,7 @@ export function showSearch(options: SearchOptions) {
 
   async function search() {
     const current = ++run
-    const found = await options.search(input.value)
+    const found = await options.search(parse(input.value).query)
     if (current !== run) return
     results = found
     selected = 0
@@ -71,8 +78,20 @@ export function showSearch(options: SearchOptions) {
   }
 
   function choose(result: SearchResult) {
+    const { line } = parse(input.value)
     close()
-    options.onChoose(result)
+    options.onChoose(result, line)
+  }
+
+  // The selected result's name in the field, keeping a line number that was typed already.
+  function complete() {
+    const result = results[selected]
+    if (!result) return
+    const { line } = parse(input.value)
+    input.value = line === undefined ? result.name : `${result.name}:${line}`
+    input.setSelectionRange(input.value.length, input.value.length)
+    window.clearTimeout(timer)
+    search()
   }
 
   input.oninput = () => {
@@ -85,6 +104,7 @@ export function showSearch(options: SearchOptions) {
     else if (e.key === 'ArrowDown' && results.length) select((selected + 1) % results.length)
     else if (e.key === 'ArrowUp' && results.length) select((selected - 1 + results.length) % results.length)
     else if (e.key === 'Enter' && results[selected]) choose(results[selected])
+    else if (e.key === 'Tab') complete()
     else return
     e.preventDefault()
   }

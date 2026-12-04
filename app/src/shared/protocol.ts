@@ -88,6 +88,30 @@ export interface DiagnosticInfo {
   unnecessary: boolean
 }
 
+export interface DefinitionResult {
+  path: string | null
+  offset: number
+  // Why there is nowhere to go, like a symbol from a library without source.
+  message: string | null
+}
+
+export interface Usage {
+  path: string
+  offset: number
+  line: number
+  // Where the symbol starts in lineText (0-based) and how long it is.
+  column: number
+  length: number
+  lineText: string
+  isDefinition: boolean
+}
+
+export interface UsagesResult {
+  symbolName: string | null
+  usages: Usage[]
+  message: string | null
+}
+
 export interface ServerApi {
   openWorkspace(req: { path: string }): WorkspaceInfo
   getDocumentText(req: { path: string }): string
@@ -103,6 +127,8 @@ export interface ServerApi {
   previewMethod(req: { path: string; offset: number } & MethodSpec): MethodPreview
   cancelPreview(req: Record<string, never>): void
   search(req: { query: string }): SearchResult[]
+  goToDefinition(req: { path: string; offset: number }): DefinitionResult
+  findUsages(req: { path: string; offset: number }): UsagesResult
   renameFile(req: { path: string; newName: string }): { newPath: string; workspace: WorkspaceInfo }
   deleteFile(req: { path: string }): WorkspaceInfo
   discoverRunOptions(req: { solutionPath: string; projects: string[] }): RunOptionsDiscovery

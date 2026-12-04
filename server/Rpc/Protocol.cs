@@ -59,3 +59,9 @@ public record RunOptionsDiscovery(bool Success, string? Message, string? Summary
 public record ProposeRunProfileRequest(string SolutionPath, string Name, IReadOnlyList<string> Projects, string Options, string? SessionId);
 // Profile is the JSON with envFile, env, steps and notes, as Claude wrote it.
 public record RunProfileProposal(bool Success, string? Message, string? Profile);
+
+// Message says why there is nowhere to go, like a symbol from a library without source.
+public record DefinitionResult(string? Path, int Offset, string? Message);
+public record UsagesResult(string? SymbolName, IReadOnlyList<Usage> Usages, string? Message);
+// LineText is the whole line; Column is where the symbol starts in it (0-based), Length how long it is.
+public record Usage(string Path, int Offset, int Line, int Column, int Length, string LineText, bool IsDefinition);
