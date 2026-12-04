@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>IDE</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header id="toolbar">
+      <button id="open-folder">Open folder</button>
+      <span id="workspace-name"></span>
+    </header>
+    <main>
+      <nav id="sidebar"></nav>
+      <section id="editor-area">
+        <div id="tabs"></div>
+        <div id="editor"></div>
+        <div id="problems" class="collapsed">
+          <div class="problems-header"><span class="title">Problems</span><span class="counts"></span></div>
+          <div class="problems-list"></div>
+        </div>
+      </section>
+    </main>
+    <footer id="status"></footer>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,46 @@
+namespace Ide.Server;
+
+public record OpenWorkspaceRequest(string Path);
+public record WorkspaceInfo(string Name, IReadOnlyList<ProjectInfo> Projects, IReadOnlyList<string> Diagnostics);
+public record ProjectInfo(string Name, string Directory, IReadOnlyList<string> Files);
+
+public record DocumentRequest(string Path);
+public record UpdateDocumentRequest(string Path, string Text);
+public record PositionRequest(string Path, int Offset);
+
+public record SymbolInfo(string Name, string Kind, string Display, int SpanStart, int SpanLength);
+public record ActionInfo(string Id, string Title);
+
+public record RunActionRequest(string ActionId, string Path, int Offset);
+public record TextEdit(int Start, int Length, string NewText);
+public record ActionResult(bool Success, string? Message, IReadOnlyList<TextEdit> Edits);
+
+public record GenerateMenu(string TypeName, IReadOnlyList<ActionInfo> Actions);
+public record ValidateTypesRequest(string Path, int Offset, IReadOnlyList<string> Types);
+public record ParameterSpec(string Type, string Name);
+public record GenerateMethodRequest(
+    string Path,
+    int Offset,
+    string Name,
+    string ReturnType,
+    IReadOnlyList<ParameterSpec> Parameters,
+    string Visibility,
+    bool IsStatic,
+    bool IsAsync,
+    string? Body = null);
+
+public record MethodPreview(bool Success, string? Message, string? Method, string? Body);
+
+public record SearchRequest(string Query);
+public record SearchResult(string Kind, string Name, string Detail, string Path, int Offset);
+
+public record DiagnosticInfo(
+    string Path,
+    string Id,
+    string Severity,
+    string Message,
+    int Start,
+    int Length,
+    int Line,
+    int Column,
+    bool Unnecessary);
