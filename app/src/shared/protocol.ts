@@ -299,6 +299,7 @@ export interface ServerApi {
   // Works out Create dependency without writing anything; applyDependency writes it.
   proposeDependency(req: { path: string; offset: number; interfaceName: string; openPaths: string[] }): ChangeProposal
   // alsoDelete: unused members to delete along; keep: lines to leave (they break).
+  proposeRename(req: { path: string; offset: number; newName: string }): ChangeProposal
   proposeSafeDelete(req: { path: string; offset: number } & Partial<SafeDeleteChoices>): ChangeProposal
   // Applies the proposal shown last. openPaths: files the app holds; changes to the others are written to disk.
   applyProposal(req: { proposalId: number; openPaths: string[] }): MultiFileResult

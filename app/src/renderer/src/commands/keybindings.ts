@@ -1,12 +1,13 @@
-import { closeActive, openDocument, saveActive } from '../documents'
+import { closeActive, openDocument, saveActive, saveAll } from '../documents'
 import { editor, monaco } from '../editor'
 import { rpc } from '../rpc'
 import { toggle } from '../ui/bottomPanel'
 import { toggleProblems } from '../ui/problems'
 import { showSearch } from '../ui/searchPopup'
 import { showFind } from '../ui/findPopup'
+import { setStatus } from '../ui/status'
 import { build, run, stop } from './buildRun'
-import { safeDelete, showGenerate, showSymbolActions } from './codeActions'
+import { rename, safeDelete, showGenerate, showSymbolActions } from './codeActions'
 import { back, forward } from './history'
 import { findUsages, goToDefinition } from './navigation'
 import { redo, undo } from './operations'
@@ -15,6 +16,15 @@ export function registerKeybindings() {
   const { KeyMod, KeyCode } = monaco
 
   editor.addAction({ id: 'ide.save', label: 'Save', keybindings: [KeyMod.CtrlCmd | KeyCode.KeyS], run: saveActive })
+  editor.addAction({
+    id: 'ide.saveAll',
+    label: 'Save all',
+    keybindings: [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyS],
+    run: async () => {
+      await saveAll()
+      setStatus('Saved all files')
+    }
+  })
   editor.addAction({ id: 'ide.closeTab', label: 'Close tab', keybindings: [KeyMod.CtrlCmd | KeyCode.F4], run: closeActive })
   editor.addAction({ id: 'ide.actions', label: 'Symbol actions', keybindings: [KeyMod.Alt | KeyCode.Enter], run: showSymbolActions })
   editor.addAction({ id: 'ide.generate', label: 'Generate', keybindings: [KeyMod.Alt | KeyCode.Insert], run: showGenerate })
@@ -24,6 +34,12 @@ export function registerKeybindings() {
     label: 'Redo',
     keybindings: [KeyMod.CtrlCmd | KeyCode.KeyY, KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyZ],
     run: redo
+  })
+  editor.addAction({
+    id: 'ide.rename',
+    label: 'Rename',
+    keybindings: [KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyCode.KeyR), KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyMod.CtrlCmd | KeyCode.KeyR)],
+    run: rename
   })
   editor.addAction({
     id: 'ide.safeDelete',

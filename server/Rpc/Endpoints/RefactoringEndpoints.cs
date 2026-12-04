@@ -10,6 +10,7 @@ public sealed class RefactoringEndpoints(
     SymbolLocator locator,
     CreateDependency createDependency,
     SafeDelete safeDelete,
+    Rename rename,
     Proposals proposals,
     UserRequests requests) : IRpcEndpoint
 {
@@ -63,6 +64,25 @@ public sealed class RefactoringEndpoints(
         try
         {
             return await safeDelete.ProposeAsync(solution, document, symbol, request, requests.Next());
+        }
+        catch (OperationCanceledException)
+        {
+            return Proposals.Refused("Cancelled");
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return Proposals.Refused(e.Message);
+        }
+    }
+
+    public async Task<ChangeProposal> ProposeRename(RenameRequest request)
+    {
+        if (workspace.Solution is not { } solution || await locator.SymbolAtAsync(request.Path, request.Offset) is not var (document, symbol, _))
+            return Proposals.Refused("No symbol at the cursor");
+        try
+        {
+            return await rename.ProposeAsync(solution, document, symbol, request.NewName, requests.Next());
         }
         catch (OperationCanceledException)
         {

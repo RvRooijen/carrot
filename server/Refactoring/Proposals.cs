@@ -67,12 +67,28 @@ public sealed class Proposals(WorkspaceState workspace)
         var openFileEdits = new List<FileEdits>();
         var writtenFiles = new List<WrittenFile>();
 
+        var created = new List<string>();
+        var deleted = new List<DeletedFile>();
+        var sourceMoved = false;
+
         foreach (var id in changes.SelectMany(p => p.GetChangedDocuments()))
         {
-            if (id == proposal.Source)
-                continue;
             var before = proposal.Before.GetDocument(id)!;
             var after = proposal.After.GetDocument(id)!;
+
+            // A file that got another name (a renamed type): the old one goes, the new one comes.
+            if (!string.Equals(before.FilePath, after.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                deleted.Add(new DeletedFile(before.FilePath!, (await before.GetTextAsync()).ToString()));
+                File.Delete(before.FilePath!);
+                await File.WriteAllTextAsync(after.FilePath!, (await after.GetTextAsync()).ToString());
+                created.Add(after.FilePath!);
+                sourceMoved |= id == proposal.Source;
+                continue;
+            }
+
+            if (id == proposal.Source)
+                continue;
             if (openPaths.Contains(after.FilePath!))
             {
                 openFileEdits.Add(new FileEdits(after.FilePath!, await Formatting.EditsAsync(after, before, CancellationToken.None)));
@@ -84,7 +100,6 @@ public sealed class Proposals(WorkspaceState workspace)
             writtenFiles.Add(new WrittenFile(after.FilePath!, beforeText, afterText));
         }
 
-        var created = new List<string>();
         foreach (var id in changes.SelectMany(p => p.GetAddedDocuments()))
         {
             var document = proposal.After.GetDocument(id)!;
@@ -92,7 +107,6 @@ public sealed class Proposals(WorkspaceState workspace)
             created.Add(document.FilePath!);
         }
 
-        var deleted = new List<DeletedFile>();
         foreach (var id in changes.SelectMany(p => p.GetRemovedDocuments()))
         {
             var document = proposal.Before.GetDocument(id)!;
@@ -100,7 +114,7 @@ public sealed class Proposals(WorkspaceState workspace)
             File.Delete(document.FilePath!);
         }
 
-        var edits = proposal.Source is { } source && proposal.After.GetDocument(source) is { } sourceAfter
+        var edits = !sourceMoved && proposal.Source is { } source && proposal.After.GetDocument(source) is { } sourceAfter
             ? await Formatting.EditsAsync(sourceAfter, proposal.Before.GetDocument(source)!, CancellationToken.None)
             : [];
         workspace.Replace(proposal.After);

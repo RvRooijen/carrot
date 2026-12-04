@@ -45,6 +45,7 @@ static class App
         services.AddSingleton<Proposals>();
         services.AddSingleton<CreateDependency>();
         services.AddSingleton<SafeDelete>();
+        services.AddSingleton<Rename>();
 
         // The Alt+Enter menu: every registered action, filtered per symbol.
         services.AddSingleton<ISymbolAction, ImplementFromSignatureAction>();

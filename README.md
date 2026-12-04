@@ -60,6 +60,7 @@ Naast losse projecten kun je run profiles maken via "New profile..." onderin de 
 - F12 / Ctrl+klik: naar de definitie; buiten de solution de echte source via SourceLink (read-only)
 - Shift+F12: usages zoeken
 - Ctrl+Shift+F: zoeken in alle files (Aa, hele woorden, regex)
+- Ctrl+R R: rename, overal in de solution en de file mee als het type zo heet
 - Ctrl+R D: safe delete, met in de preview wat het nog gebruikt
 - Tab na een afkorting: live template (`prop`, `propg`, `field`, `ctor`, `method`, `if`, `else`, `foreach`, `for`, `while`, `try`, `using`, `cw`); staan ook in de completion-lijst
 - Ctrl+- / Ctrl+Shift+-: terug en weer vooruit naar waar je was (ook de muisknoppen)
@@ -70,3 +71,4 @@ Naast losse projecten kun je run profiles maken via "New profile..." onderin de 
 - Alt+6: Problems panel
 - Ctrl+F4: tab sluiten
 - Ctrl+S: opslaan
+- Ctrl+Shift+S: alles opslaan

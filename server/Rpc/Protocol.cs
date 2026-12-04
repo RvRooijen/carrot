@@ -177,3 +177,5 @@ public record DefinitionTarget(string Label, string Detail, string Path, int Off
 public record FindInFilesRequest(string Query, bool MatchCase, bool WholeWord, bool Regex);
 // Truncated is set when there were more matches than are returned.
 public record FindInFilesResult(IReadOnlyList<Usage> Matches, bool Truncated, string? Message);
+
+public record RenameRequest(string Path, int Offset, string NewName);

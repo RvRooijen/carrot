@@ -65,23 +65,44 @@ export async function safeDelete() {
   )
 }
 
+// Ctrl+R R: Rename, everywhere Roslyn finds it, and the file along when a type is named after it.
+// Applied right away, as in Rider; Ctrl+Z takes it back.
+export async function rename() {
+  const path = currentPath()
+  const offset = currentOffset()
+  if (!path || offset === null) return
+
+  await flushSync()
+  const symbol = await rpc('getSymbolAt', { path, offset })
+  if (!symbol) {
+    setStatus('Nothing to rename here')
+    return
+  }
+  const newName = await askText(`Rename ${symbol.name}`, symbol.name)
+  editor.focus()
+  if (!newName || newName === symbol.name) return
+
+  await proposeAndApply(`Rename ${symbol.name}`, path, () => rpc('proposeRename', { path, offset, newName }), undefined, false)
+}
+
 // A change across files: worked out first, shown as a preview, and only applied on Apply. Applied, it is one
 // operation, so Ctrl+Z takes it all back; and it is saved, so the disk never holds half of it.
 async function proposeAndApply(
   title: string,
   path: string,
   propose: () => Promise<ChangeProposal>,
-  repropose?: (choices: SafeDeleteChoices) => Promise<ChangeProposal>
+  repropose?: (choices: SafeDeleteChoices) => Promise<ChangeProposal>,
+  preview = true
 ) {
+  const offset = currentOffset()
   const first = await whileRequested(title, propose, () => rpc('cancelUserRequest', {}))
   if (!first?.success) {
     setStatus(first?.message ?? `${title}: cancelled`)
     return
   }
-  const proposal = await showChangePreview(title, first, {
-    onNavigate: (place) => openDocument(place.path, place.offset),
-    repropose
-  })
+  const proposal = preview
+    ? await showChangePreview(title, first, { onNavigate: (place) => openDocument(place.path, place.offset), repropose })
+    : first
   editor.focus()
   if (!proposal) {
     rpc('discardProposal', {})
@@ -114,6 +135,10 @@ async function proposeAndApply(
     await openInBackground(created)
     operation?.created.push({ path: created, text: await rpc('getDocumentText', { path: created }) })
   }
+
+  // The file you were in got another name (a renamed type): continue in the new one, at the same spot.
+  const moved = result.deletedFiles?.some((f) => f.path === path) && result.createdFiles.length === 1
+  if (moved) await openDocument(result.createdFiles[0], offset ?? undefined)
 }
 
 

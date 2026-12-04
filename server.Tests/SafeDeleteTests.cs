@@ -176,3 +176,31 @@ public class SafeDeleteTests
         Assert.False(suggestion.Included);
     }
 }
+
+public class RenameTests
+{
+    [Fact]
+    public async Task Renaming_a_method_changes_every_call()
+    {
+        var test = TestCode.Create(
+            ("Calc.cs", "public class Calc { public int $$Add(int a, int b) => a + b; }"),
+            ("User.cs", "public class User { int Go() => new Calc().Add(1, 2); }"));
+        var rename = new Rename(new Proposals(new WorkspaceState(new ClientNotifications())));
+
+        var proposal = await rename.ProposeAsync(test.Solution, test.Document("Calc.cs"), await test.SymbolAtMarkerAsync("Calc.cs"), "Sum", CancellationToken.None);
+
+        Assert.True(proposal.Success);
+        Assert.Contains(proposal.Changes, c => c.Path.EndsWith("User.cs") && c.Lines.Any(l => l.Kind == "+" && l.Text.Contains("new Calc().Sum(1, 2)")));
+    }
+
+    [Fact]
+    public async Task An_invalid_name_is_refused()
+    {
+        var test = TestCode.Create("public class $$Calc { }");
+        var rename = new Rename(new Proposals(new WorkspaceState(new ClientNotifications())));
+
+        var proposal = await rename.ProposeAsync(test.Solution, test.Document("Test.cs"), await test.SymbolAtMarkerAsync(), "1abc", CancellationToken.None);
+
+        Assert.False(proposal.Success);
+    }
+}
