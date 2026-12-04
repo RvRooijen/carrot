@@ -22,6 +22,12 @@ function createWindow() {
 
   window.maximize()
 
+  // The mouse's side buttons arrive as app commands on Windows and Linux, not as clicks in the page.
+  window.on('app-command', (_event, command) => {
+    if (command === 'browser-backward') window.webContents.send('navigate', 'back')
+    if (command === 'browser-forward') window.webContents.send('navigate', 'forward')
+  })
+
   if (process.env.ELECTRON_RENDERER_URL) {
     window.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {

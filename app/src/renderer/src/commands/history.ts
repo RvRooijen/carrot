@@ -23,11 +23,28 @@ export function initHistory() {
     if (!moving) remember()
   })
 
-  // The mouse's own back and forward buttons do the same.
-  window.addEventListener('mouseup', (e) => {
-    if (e.button === 3) back()
-    else if (e.button === 4) forward()
-  })
+  // The mouse's own back and forward buttons do the same. They come in as pointer events (Monaco swallows the
+  // mouse events that would follow) and on Windows also as an app command; whichever comes first counts.
+  window.addEventListener(
+    'pointerup',
+    (e) => {
+      if (e.button === 3 || e.button === 4) {
+        e.preventDefault()
+        sideButton(e.button === 3 ? 'back' : 'forward')
+      }
+    },
+    true
+  )
+  window.ide.onNavigate(sideButton)
+}
+
+let lastSideButton = 0
+
+function sideButton(direction: 'back' | 'forward') {
+  if (Date.now() - lastSideButton < 200) return
+  lastSideButton = Date.now()
+  if (direction === 'back') back()
+  else forward()
 }
 
 export const back = () => go(-1)

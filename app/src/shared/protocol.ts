@@ -287,4 +287,6 @@ export interface IdeBridge {
   // code is null when the process was killed.
   onProcessExit(listener: (kind: ProcessKind, code: number | null) => void): void
   onServerProgress(listener: (progress: ProgressNotification) => void): void
+  // The mouse's back and forward buttons.
+  onNavigate(listener: (direction: 'back' | 'forward') => void): void
 }
