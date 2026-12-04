@@ -4,6 +4,7 @@ using Ide.Server.Generate;
 using Ide.Server.Implementation;
 using Ide.Server.Rpc;
 using Ide.Server.Rpc.Endpoints;
+using Ide.Server.RunProfiles;
 using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,6 +31,7 @@ static class App
 
         services.AddSingleton<MethodImplementer>();
         services.AddSingleton<MethodGenerator>();
+        services.AddSingleton<RunProfileAdvisor>();
 
         // The Alt+Enter menu: every registered action, filtered per symbol.
         services.AddSingleton<ISymbolAction, ImplementFromSignatureAction>();
@@ -46,6 +48,7 @@ static class App
         services.AddSingleton<IRpcEndpoint, GenerateEndpoints>();
         services.AddSingleton<IRpcEndpoint, SearchEndpoints>();
         services.AddSingleton<IRpcEndpoint, ProblemsEndpoints>();
+        services.AddSingleton<IRpcEndpoint, RunProfileEndpoints>();
         services.AddSingleton<RpcServer>();
 
         return services;

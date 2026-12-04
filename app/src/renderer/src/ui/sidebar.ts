@@ -3,12 +3,22 @@ import { fileIcon, icons } from './icons'
 
 // Solution explorer: solution > projects > folders > files, folders first, like Rider.
 
-interface TreeNode {
+export interface ExplorerNode {
   kind: 'solution' | 'project' | 'folder' | 'file'
   name: string
+  // On disk: the solution or project file, the folder, or the file.
+  path: string
+}
+
+interface TreeNode extends ExplorerNode {
   // Unique per node; for files the file path.
   id: string
   children: TreeNode[]
+}
+
+export interface SidebarEvents {
+  onOpen: (path: string) => void
+  onContextMenu: (node: ExplorerNode, x: number, y: number) => void
 }
 
 const element = document.getElementById('sidebar')!
@@ -19,14 +29,18 @@ const rows = new Map<string, HTMLElement>()
 const parents = new Map<string, string>()
 
 let root: TreeNode | null = null
-let open: (path: string) => void = () => {}
+let events: SidebarEvents = { onOpen: () => {}, onContextMenu: () => {} }
 let activePath: string | null = null
 
-export function renderSidebar(workspace: WorkspaceInfo, onOpen: (path: string) => void) {
-  open = onOpen
+export function initSidebar(handlers: SidebarEvents) {
+  events = handlers
+}
+
+export function renderSidebar(workspace: WorkspaceInfo) {
   root = {
     kind: 'solution',
     name: workspace.name,
+    path: workspace.path,
     id: `solution:${workspace.name}`,
     children: workspace.projects.map(buildProject)
   }
@@ -64,7 +78,7 @@ export function markActive(path: string) {
 }
 
 function buildProject(project: ProjectInfo): TreeNode {
-  const node: TreeNode = { kind: 'project', name: project.name, id: `project:${project.directory}:${project.name}`, children: [] }
+  const node: TreeNode = { kind: 'project', name: project.name, path: project.filePath, id: `project:${project.directory}:${project.name}`, children: [] }
   const base = project.directory.replace(/[\\/]+$/, '')
 
   for (const path of project.files) {
@@ -76,17 +90,20 @@ function buildProject(project: ProjectInfo): TreeNode {
 
     let parent = node
     let folderId = node.id
-    const folderParts = inside ? parts : [parts.join('/')]
+    let folderPath = inside ? base : ''
+    const separator = path.includes('\\') ? '\\' : '/'
+    const folderParts = inside ? parts : [parts.join(separator)]
     for (const part of folderParts.filter(Boolean)) {
       folderId = `${folderId}/${part}`
+      folderPath = folderPath ? `${folderPath}${separator}${part}` : part
       let folder = parent.children.find((c) => c.kind === 'folder' && c.name === part)
       if (!folder) {
-        folder = { kind: 'folder', name: part, id: folderId, children: [] }
+        folder = { kind: 'folder', name: part, path: folderPath, id: folderId, children: [] }
         parent.children.push(folder)
       }
       parent = folder
     }
-    parent.children.push({ kind: 'file', name: fileName, id: path, children: [] })
+    parent.children.push({ kind: 'file', name: fileName, path, id: path, children: [] })
   }
 
   sort(node)
@@ -134,7 +151,11 @@ function renderNode(node: TreeNode, depth: number, into: DocumentFragment) {
   label.textContent = node.name
 
   row.append(chevron, icon, label)
-  row.onclick = () => (node.kind === 'file' ? open(node.id) : expandable && toggle(node.id))
+  row.onclick = () => (node.kind === 'file' ? events.onOpen(node.path) : expandable && toggle(node.id))
+  row.oncontextmenu = (e) => {
+    e.preventDefault()
+    events.onContextMenu({ kind: node.kind, name: node.name, path: node.path }, e.clientX, e.clientY)
+  }
   rows.set(node.id, row)
   into.append(row)
 

@@ -66,6 +66,10 @@ export function closeTab(path: string) {
   render()
 }
 
+export function isOpen(path: string) {
+  return tabs.some((t) => t.path === path)
+}
+
 export function dirtyPaths() {
   return tabs
     .filter((tab) => {

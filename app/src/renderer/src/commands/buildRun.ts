@@ -1,15 +1,24 @@
 import { openDocument, saveAll } from '../documents'
 import { page, show, tabLabel } from '../ui/bottomPanel'
+import { icons } from '../ui/icons'
 import { OutputView } from '../ui/outputView'
+import { showProfileDialog } from '../ui/profileDialog'
+import { RunConfigPicker } from '../ui/runConfigPicker'
 import { setStatus } from '../ui/status'
-import type { ProcessKind, WorkspaceInfo } from '../../../shared/protocol'
+import type { ProcessKind, RunProfile, RunProfilesFile, WorkspaceInfo } from '../../../shared/protocol'
 
-// Build the opened solution and run one of its executable projects, with the output in the bottom panel.
+// Build the solution or a project, and run a project or a run profile, with the output in the bottom panel.
+// Run configurations are the saved run profiles plus every executable project.
 
-const configSelect = document.getElementById('run-config') as HTMLSelectElement
-const buildButton = document.getElementById('build') as HTMLButtonElement
 const runButton = document.getElementById('run') as HTMLButtonElement
-const stopButton = document.getElementById('stop') as HTMLButtonElement
+const picker = new RunConfigPicker(document.getElementById('run-config') as HTMLButtonElement, {
+  onChange: (value) => {
+    if (workspace) localStorage.setItem(`runConfig:${workspace.path}`, value)
+    updateButtons()
+  },
+  onEdit: (value) => editProfile(value.slice('profile:'.length)),
+  onNew: () => editProfile(null)
+})
 
 const navigate = (path: string, line: number, column: number) => openDocument(path, { line, column })
 const outputs: Record<ProcessKind, OutputView> = {
@@ -19,14 +28,10 @@ const outputs: Record<ProcessKind, OutputView> = {
 const active = new Set<ProcessKind>()
 
 let workspace: WorkspaceInfo | null = null
+let profiles: RunProfilesFile = { profiles: [] }
 
 export function initBuildRun() {
-  buildButton.onclick = build
-  runButton.onclick = run
-  stopButton.onclick = stop
-  configSelect.onchange = () => {
-    if (workspace) localStorage.setItem(`runConfig:${workspace.path}`, configSelect.value)
-  }
+  runButton.onclick = () => (active.has('run') ? stop() : run())
 
   window.ide.onProcessOutput((kind, text) => outputs[kind].append(text))
   window.ide.onProcessExit((kind, code) => {
@@ -41,45 +46,103 @@ export function initBuildRun() {
   updateButtons()
 }
 
-// Called when a workspace opens: its runnable projects become the run configurations.
-export function setWorkspace(info: WorkspaceInfo) {
+// Called when a workspace opens.
+export async function setWorkspace(info: WorkspaceInfo) {
   workspace = info
-  const runnable = info.projects.filter((p) => p.runnable)
-  configSelect.replaceChildren(
-    ...runnable.map((p) => {
-      const option = document.createElement('option')
-      option.value = p.filePath
-      option.textContent = p.name
-      return option
-    })
-  )
-
-  const saved = localStorage.getItem(`runConfig:${info.path}`)
-  if (saved && runnable.some((p) => p.filePath === saved)) configSelect.value = saved
-  updateButtons()
+  profiles = await window.ide.readProfiles(info.path).catch(() => ({ profiles: [] }))
+  renderConfigs(localStorage.getItem(`runConfig:${info.path}`))
 }
 
 export async function build() {
-  if (!workspace) return
+  if (workspace) await buildPath(workspace.path, workspace.name)
+}
+
+// The solution or one project.
+export async function buildPath(path: string, name: string) {
   await saveAll()
   begin('build')
-  setStatus(`Building ${workspace.name}...`)
-  await window.ide.build(workspace.path)
+  setStatus(`Building ${name}...`)
+  await window.ide.build(path)
 }
 
 export async function run() {
-  const project = configSelect.value
-  if (!project) return
+  const value = picker.value
+  if (!value || !workspace) return
+
   await saveAll()
   begin('run')
-  setStatus(`Running ${configSelect.selectedOptions[0]?.textContent}...`)
-  await window.ide.run(project)
+  setStatus(`Running ${picker.label}...`)
+  try {
+    if (value.startsWith('profile:')) await window.ide.runProfile(workspace.path, value.slice('profile:'.length))
+    else await window.ide.run(value.slice('project:'.length))
+  } catch (error) {
+    active.delete('run')
+    setState('run', 'failed')
+    setStatus(String(error))
+    updateButtons()
+  }
+}
+
+// Run a project from the explorer: it also becomes the selected run configuration.
+export async function runProject(projectPath: string) {
+  picker.select(`project:${projectPath}`)
+  if (picker.value === `project:${projectPath}`) await run()
+}
+
+export function isRunnable(projectPath: string) {
+  return workspace?.projects.some((p) => p.filePath === projectPath && p.runnable) ?? false
 }
 
 // Stops what runs; when nothing runs but a build does, the build.
 export async function stop() {
   const kind: ProcessKind | undefined = active.has('run') ? 'run' : active.has('build') ? 'build' : undefined
   if (kind) await window.ide.stop(kind)
+}
+
+// name null: a new profile.
+async function editProfile(name: string | null) {
+  if (!workspace) return
+  const existing = profiles.profiles.find((p) => p.name === name)
+  const profile: RunProfile = existing
+    ? structuredClone(existing)
+    : { name: newProfileName(), projects: [], options: [], steps: [] }
+
+  const result = await showProfileDialog({
+    workspace,
+    profile,
+    isNew: !existing,
+    otherNames: profiles.profiles.filter((p) => p !== existing).map((p) => p.name)
+  })
+  if (!result) return
+
+  const others = profiles.profiles.filter((p) => p !== existing)
+  const updated: RunProfilesFile = {
+    profiles: result.action === 'delete' ? others : existing ? profiles.profiles.map((p) => (p === existing ? result.profile : p)) : [...others, result.profile]
+  }
+  await window.ide.writeProfiles(workspace.path, updated)
+  profiles = updated
+
+  const selected = result.action === 'save' ? `profile:${result.profile.name}` : picker.value
+  renderConfigs(selected)
+  picker.select(picker.value)
+}
+
+function newProfileName() {
+  let name = 'New profile'
+  for (let i = 2; profiles.profiles.some((p) => p.name === name); i++) name = `New profile ${i}`
+  return name
+}
+
+function renderConfigs(selected: string | null) {
+  const runnable = workspace?.projects.filter((p) => p.runnable) ?? []
+  picker.set(
+    [
+      ...profiles.profiles.map((p) => ({ value: `profile:${p.name}`, label: p.name, group: 'Profiles' as const })),
+      ...runnable.map((p) => ({ value: `project:${p.filePath}`, label: p.name, group: 'Projects' as const }))
+    ],
+    selected
+  )
+  updateButtons()
 }
 
 function begin(kind: ProcessKind) {
@@ -96,9 +159,13 @@ function setState(kind: ProcessKind, state: 'running' | 'ok' | 'failed' | 'stopp
   element.textContent = { running: '●', ok: '✓', failed: '✖', stopped: '■' }[state]
 }
 
+// The run button is a stop button while something runs.
 function updateButtons() {
-  buildButton.disabled = !workspace
-  runButton.disabled = !configSelect.value
-  configSelect.disabled = configSelect.options.length === 0
-  stopButton.disabled = active.size === 0
+  const running = active.has('run')
+  runButton.innerHTML = running ? icons.stop : icons.play
+  runButton.classList.toggle('run', !running)
+  runButton.classList.toggle('stop', running)
+  runButton.title = running ? 'Stop (Ctrl+F2)' : 'Run (Shift+F10)'
+  runButton.disabled = !running && !picker.value
+  picker.disabled = !workspace
 }

@@ -25,7 +25,7 @@ async function openWorkspace(folder: string) {
     await window.ide.setLastWorkspace(folder)
     workspaceFolder = folder
     document.getElementById('workspace-name')!.textContent = workspace.name
-    renderSidebar(workspace, (path) => openDocument(path))
+    renderSidebar(workspace)
     setWorkspace(workspace)
     await restoreTabs(folder)
     scheduleSolutionRefresh(0)

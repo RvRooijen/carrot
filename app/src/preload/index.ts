@@ -6,9 +6,13 @@ const bridge: IdeBridge = {
   openFolder: () => ipcRenderer.invoke('openFolder'),
   getLastWorkspace: () => ipcRenderer.invoke('getLastWorkspace'),
   setLastWorkspace: (path) => ipcRenderer.invoke('setLastWorkspace', path),
+  showInFolder: (path) => ipcRenderer.invoke('showInFolder', path),
   build: (path) => ipcRenderer.invoke('build', path),
   run: (projectPath) => ipcRenderer.invoke('run', projectPath),
   stop: (kind) => ipcRenderer.invoke('stop', kind),
+  readProfiles: (solutionPath) => ipcRenderer.invoke('readProfiles', solutionPath),
+  writeProfiles: (solutionPath, profiles) => ipcRenderer.invoke('writeProfiles', solutionPath, profiles),
+  runProfile: (solutionPath, name) => ipcRenderer.invoke('runProfile', solutionPath, name),
   onProcessOutput: (listener) => ipcRenderer.on('process:output', (_event, kind, text) => listener(kind, text)),
   onProcessExit: (listener) => ipcRenderer.on('process:exit', (_event, kind, code) => listener(kind, code))
 }

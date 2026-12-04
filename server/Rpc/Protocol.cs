@@ -46,3 +46,16 @@ public record DiagnosticInfo(
     int Line,
     int Column,
     bool Unnecessary);
+
+public record RenameFileRequest(string Path, string NewName);
+public record RenameFileResult(string NewPath, WorkspaceInfo Workspace);
+
+public record DiscoverRunOptionsRequest(string SolutionPath, IReadOnlyList<string> Projects);
+// Options is JSON: the choices Claude found in this solution, each with its recommended value.
+// SessionId lets the configure step continue with what Claude already read.
+public record RunOptionsDiscovery(bool Success, string? Message, string? Summary, string? Options, string? SessionId);
+
+// Options is JSON: the discovered options with the values the person chose.
+public record ProposeRunProfileRequest(string SolutionPath, string Name, IReadOnlyList<string> Projects, string Options, string? SessionId);
+// Profile is the JSON with envFile, env, steps and notes, as Claude wrote it.
+public record RunProfileProposal(bool Success, string? Message, string? Profile);

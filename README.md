@@ -20,6 +20,7 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 - `Implementation/` een method body laten schrijven door Claude.
 - `Claude/` `claude -p` aanroepen.
 - `Search/`, `Problems/` Ctrl+T en de diagnostics.
+- `RunProfiles/` Claude laten uitzoeken hoe projecten lokaal gestart worden.
 - `Roslyn/` losse helpers: contracts van types, formatting.
 
 ### App
@@ -35,6 +36,10 @@ npm run dev
 ```
 
 `npm run dev` bouwt eerst de server. Open een map met een `.slnx`, `.sln` of `.csproj`, bijvoorbeeld `sample/`.
+
+## Run profiles
+
+Naast losse projecten kun je run profiles maken via "New profile..." onderin de run-dropdown; het potloodje naast een profile bewerkt het. Een profile staat in `.ide/run-profiles.json` naast de solution en is bedoeld om te committen. Je kiest de projecten, "Analyze project" leest de solution door met alleen read tools en geeft de keuzes die hij vond (environment, launch profiles, docker services, migrations, env file, ...) met een voorstel ingevuld. Daarna schrijft "Configure steps" de stappen op basis van je keuzes. Command-stappen moeten slagen voordat de volgende start, project-stappen blijven draaien. Secrets horen in de env file, niet in het profile.
 
 ## Shortcuts
 

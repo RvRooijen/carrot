@@ -2,7 +2,7 @@ import { editor, getOrCreateModel, monaco } from './editor'
 import { rpc } from './rpc'
 import { refreshFile, scheduleSolutionRefresh } from './ui/problems'
 import { markActive } from './ui/sidebar'
-import { activeTab, closeTab, dirtyPaths, markSaved, showTab } from './ui/tabs'
+import { activeTab, closeTab, dirtyPaths, isOpen, markSaved, showTab } from './ui/tabs'
 import { setStatus } from './ui/status'
 
 // The open files: which one is active, and keeping the server's copy of the text in sync with the editor.
@@ -54,6 +54,23 @@ export async function saveActive() {
   await rpc('saveDocument', { path: activePath })
   markSaved(activePath)
   setStatus(`Saved ${activePath}`)
+}
+
+export async function save(path: string) {
+  if (path === activePath) await flushSync()
+  if (!dirtyPaths().includes(path)) return
+  await rpc('saveDocument', { path })
+  markSaved(path)
+}
+
+// For a file that was renamed or deleted: its tab and model go; the server already has the new state.
+export function forget(path: string) {
+  if (isOpen(path)) closeTab(path)
+  const model = monaco.editor.getModel(monaco.Uri.file(path))
+  if (model) {
+    if (editor.getModel() === model) editor.setModel(null)
+    model.dispose()
+  }
 }
 
 // Builds read from disk, so everything changed in the editor is written first.

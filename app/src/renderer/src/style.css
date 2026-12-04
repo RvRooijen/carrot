@@ -589,3 +589,325 @@ main {
   padding: 4px 10px;
   color: #888;
 }
+
+.context-menu {
+  position: fixed;
+  z-index: 300;
+  min-width: 180px;
+  padding: 4px 0;
+  background: #2b2b2b;
+  border: 1px solid #555;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.context-menu .item {
+  padding: 4px 16px;
+  cursor: pointer;
+}
+
+.context-menu .item:hover {
+  background: #2f65ca;
+  color: #fff;
+}
+
+.context-menu .item.disabled {
+  color: #666;
+  cursor: default;
+}
+
+.context-menu .item.disabled:hover {
+  background: none;
+}
+
+.context-menu .separator {
+  height: 1px;
+  margin: 4px 0;
+  background: #3c3c3c;
+}
+
+.dialog.small {
+  width: 420px;
+}
+
+.dialog.small input {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 4px 6px;
+  background: #1e1e1e;
+  color: #ddd;
+  border: 1px solid #555;
+  font-family: Consolas, monospace;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+  padding: 0 !important;
+}
+
+.icon-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+#toolbar button.icon-button.run:not(:disabled) {
+  color: #6aab73;
+}
+
+#toolbar button.icon-button.stop {
+  color: #e06c75;
+}
+
+.dialog .buttons .spacer {
+  flex: 1;
+}
+
+.run-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.run-option .field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.run-option .field .label {
+  flex-shrink: 0;
+  min-width: 200px;
+}
+
+.run-option .field input,
+.run-option .field select {
+  max-width: 340px;
+}
+
+.run-option .reason {
+  margin: 2px 0 0 22px;
+  color: #888;
+  font-size: 12px;
+}
+
+.dialog button:disabled.primary {
+  opacity: 0.45;
+}
+
+.run-config {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 200px;
+  justify-content: space-between;
+}
+
+.run-config .chevron,
+.run-config-menu .edit {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}
+
+.run-config svg,
+.run-config-menu svg {
+  width: 14px;
+  height: 14px;
+}
+
+.run-config-menu {
+  position: fixed;
+  z-index: 300;
+  padding: 4px 0;
+  background: #2b2b2b;
+  border: 1px solid #555;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.run-config-menu .group {
+  padding: 4px 12px 2px;
+  color: #888;
+  font-size: 11px;
+}
+
+.run-config-menu .item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 12px 4px 20px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.run-config-menu .item.new {
+  padding-left: 12px;
+}
+
+.run-config-menu .item:hover {
+  background: #2f65ca;
+  color: #fff;
+}
+
+.run-config-menu .item.selected .label {
+  font-weight: 600;
+}
+
+.run-config-menu .item .label {
+  flex: 1;
+}
+
+.run-config-menu .edit {
+  color: #999;
+  border-radius: 3px;
+}
+
+.run-config-menu .item:hover .edit {
+  color: #fff;
+}
+
+.run-config-menu .edit:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.run-config-menu .separator {
+  height: 1px;
+  margin: 4px 0;
+  background: #3c3c3c;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.dialog.profiles {
+  width: 720px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 2px 8px;
+}
+
+.profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.field-row.top {
+  align-items: flex-start;
+}
+
+.field-row > span {
+  width: 80px;
+  flex-shrink: 0;
+  color: #aaa;
+}
+
+.profile-editor .projects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.analyze-section {
+  align-items: center;
+  padding: 26px 0;
+  border: 1px dashed #4a4a4a;
+  border-radius: 6px;
+}
+
+.dialog button.big {
+  padding: 9px 28px;
+  font-size: 14px;
+  border-radius: 4px;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #3c3c3c;
+  color: #888;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.dialog button.link {
+  padding: 0;
+  background: none;
+  border: none;
+  color: #5c9fd6;
+  font-size: 12px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.dialog button.link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.profile-editor .summary {
+  color: #bbb;
+}
+
+.profile-editor .summary:empty {
+  display: none;
+}
+
+.section-actions {
+  display: flex;
+  padding-top: 4px;
+}
+
+.profile-editor .notes {
+  margin: 0;
+  padding-left: 18px;
+  color: #bbb;
+}
+
+.profile-editor .notes:empty {
+  display: none;
+}
+
+.profile-editor .notes li {
+  margin-bottom: 3px;
+}
+
+.profile-editor .steps-editor {
+  height: 260px;
+  flex-shrink: 0;
+  border: 1px solid #3c3c3c;
+}
+
+.profile-editor .error:empty {
+  display: none;
+}
+
+.dialog.profiles .buttons {
+  align-items: center;
+  margin-top: 12px;
+}
+
+.dialog.profiles .claude-status {
+  color: #888;
+}

@@ -15,6 +15,9 @@ public sealed class WorkspaceState
 
     public Solution? Solution { get; private set; }
 
+    // The .sln/.slnx/.csproj that was opened.
+    string? target;
+
     public async Task<WorkspaceInfo> OpenAsync(string path)
     {
         var target = FindWorkspaceFile(path)
@@ -31,7 +34,53 @@ public sealed class WorkspaceState
             ? (await workspace.OpenProjectAsync(target)).Solution
             : await workspace.OpenSolutionAsync(target);
 
+        this.target = target;
         return new WorkspaceInfo(Path.GetFileName(target), target, ProjectFiles.Describe(Solution), diagnostics);
+    }
+
+    // The explorer's view again, after files were added, renamed or removed.
+    public WorkspaceInfo Describe()
+    {
+        if (Solution == null || target == null)
+            throw new InvalidOperationException("No workspace open");
+
+        return new WorkspaceInfo(Path.GetFileName(target), target, ProjectFiles.Describe(Solution), []);
+    }
+
+    // Renames within the same folder. A Roslyn document keeps its text, including edits not yet saved.
+    public async Task<string> RenameAsync(string path, string newName)
+    {
+        if (newName.Length == 0 || newName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new InvalidOperationException($"'{newName}' is not a valid file name");
+
+        var newPath = Path.Combine(Path.GetDirectoryName(path)!, newName);
+        if (File.Exists(newPath) || Directory.Exists(newPath))
+            throw new InvalidOperationException($"{newName} already exists");
+
+        var document = TryGetDocument(path);
+        File.Move(path, newPath);
+
+        if (document != null)
+        {
+            var text = await document.GetTextAsync();
+            var project = document.Project.RemoveDocument(document.Id);
+            Solution = project.AddDocument(newName, text, document.Folders, newPath).Project.Solution;
+        }
+        else if (looseFiles.Remove(path, out var looseText))
+        {
+            looseFiles[newPath] = looseText;
+        }
+
+        return newPath;
+    }
+
+    public void Delete(string path)
+    {
+        var document = TryGetDocument(path);
+        File.Delete(path);
+        looseFiles.Remove(path);
+        if (document != null)
+            Solution = document.Project.RemoveDocument(document.Id).Solution;
     }
 
     public Document? TryGetDocument(string path)

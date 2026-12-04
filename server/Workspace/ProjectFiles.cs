@@ -23,11 +23,21 @@ public static class ProjectFiles
                 var directory = Path.GetDirectoryName(p.FilePath) ?? "";
                 var documents = p.Documents.Select(d => d.FilePath).OfType<string>().Where(f => !IsBuildOutput(f));
                 var files = directory.Length > 0 ? InFolder(directory, projectDirectories) : [];
-                var runnable = p.CompilationOptions?.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication;
+                var runnable = p.CompilationOptions?.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication
+                    && !IsTestProject(p);
                 return new ProjectInfo(p.Name, p.FilePath ?? "", directory, runnable, documents.Concat(files).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList());
             })
             .ToList();
     }
+
+    static readonly string[] TestFrameworks = ["nunit.framework", "xunit.core", "xunit.v3.core", "Microsoft.VisualStudio.TestPlatform.TestFramework", "TUnit.Core"];
+
+    // Test projects build an executable with the newer test platforms, but are started with dotnet test.
+    static bool IsTestProject(Project project) =>
+        project.MetadataReferences
+            .OfType<PortableExecutableReference>()
+            .Select(r => Path.GetFileNameWithoutExtension(r.FilePath))
+            .Any(name => TestFrameworks.Contains(name, StringComparer.OrdinalIgnoreCase));
 
     // Generated sources under obj and bin are not the person's code.
     public static bool IsBuildOutput(string path)

@@ -11,4 +11,16 @@ public sealed class WorkspaceEndpoints(WorkspaceState workspace) : IRpcEndpoint
     public void UpdateDocument(UpdateDocumentRequest request) => workspace.SetText(request.Path, request.Text);
 
     public Task SaveDocument(DocumentRequest request) => workspace.SaveAsync(request.Path);
+
+    public async Task<RenameFileResult> RenameFile(RenameFileRequest request)
+    {
+        var newPath = await workspace.RenameAsync(request.Path, request.NewName);
+        return new RenameFileResult(newPath, workspace.Describe());
+    }
+
+    public WorkspaceInfo DeleteFile(DocumentRequest request)
+    {
+        workspace.Delete(request.Path);
+        return workspace.Describe();
+    }
 }

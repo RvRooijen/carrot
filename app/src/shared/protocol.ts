@@ -103,6 +103,12 @@ export interface ServerApi {
   previewMethod(req: { path: string; offset: number } & MethodSpec): MethodPreview
   cancelPreview(req: Record<string, never>): void
   search(req: { query: string }): SearchResult[]
+  renameFile(req: { path: string; newName: string }): { newPath: string; workspace: WorkspaceInfo }
+  deleteFile(req: { path: string }): WorkspaceInfo
+  discoverRunOptions(req: { solutionPath: string; projects: string[] }): RunOptionsDiscovery
+  // options is the JSON of the RunOption list with the chosen values.
+  proposeRunProfile(req: { solutionPath: string; name: string; projects: string[]; options: string; sessionId: string | null }): RunProfileProposal
+  cancelRunProfileCall(req: Record<string, never>): void
   getDiagnostics(req: { path: string }): DiagnosticInfo[]
   // null when a newer request replaced it.
   getSolutionDiagnostics(req: Record<string, never>): DiagnosticInfo[] | null
@@ -114,14 +120,71 @@ export type RpcResult<M extends RpcMethod> = ReturnType<ServerApi[M]>
 
 export type ProcessKind = 'build' | 'run'
 
+// .ide/run-profiles.json next to the solution. Paths in it are relative to the solution folder.
+export interface RunProfilesFile {
+  profiles: RunProfile[]
+}
+
+export interface RunProfile {
+  name: string
+  // Relative paths of the projects the profile was configured for.
+  projects: string[]
+  // What Claude found to choose from in the solution, with the values chosen.
+  options: RunOption[]
+  envFile?: string
+  env?: Record<string, string>
+  steps: RunStep[]
+  notes?: string[]
+}
+
+export type RunOption = { id: string; label: string; reason?: string } & (
+  | { kind: 'toggle'; value: boolean }
+  | { kind: 'choice'; value: string; choices: string[] }
+  | { kind: 'text'; value: string }
+)
+
+// Commands run in a shell and must finish; projects are started with dotnet run and keep running.
+export type RunStep =
+  | { kind: 'command'; name: string; command: string; cwd?: string }
+  | {
+      kind: 'project'
+      name: string
+      project: string
+      launchProfile?: string
+      environment?: string
+      env?: Record<string, string>
+      args?: string[]
+    }
+
+export interface RunOptionsDiscovery {
+  success: boolean
+  message: string | null
+  summary: string | null
+  // JSON list of RunOption.
+  options: string | null
+  // Lets the configure call continue with what Claude already read.
+  sessionId: string | null
+}
+
+export interface RunProfileProposal {
+  success: boolean
+  message: string | null
+  // JSON with envFile, env, steps and notes.
+  profile: string | null
+}
+
 export interface IdeBridge {
   rpc<M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>>
   openFolder(): Promise<string | null>
   getLastWorkspace(): Promise<string | null>
   setLastWorkspace(path: string): Promise<void>
+  showInFolder(path: string): Promise<void>
   build(path: string): Promise<void>
   run(projectPath: string): Promise<void>
   stop(kind: ProcessKind): Promise<void>
+  readProfiles(solutionPath: string): Promise<RunProfilesFile>
+  writeProfiles(solutionPath: string, profiles: RunProfilesFile): Promise<void>
+  runProfile(solutionPath: string, name: string): Promise<void>
   onProcessOutput(listener: (kind: ProcessKind, text: string) => void): void
   // code is null when the process was killed.
   onProcessExit(listener: (kind: ProcessKind, code: number | null) => void): void

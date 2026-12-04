@@ -1,6 +1,8 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
-import { build, run, stop, stopAll } from './processes'
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
+import { dirname } from 'node:path'
+import { build, run, runProfile, stop, stopAll } from './processes'
+import { readProfiles, writeProfiles } from './runProfiles'
 import { startServer, type Server } from './server'
 import { readSettings, updateSettings } from './settings'
 
@@ -41,12 +43,21 @@ app.whenReady().then(() => {
     return result.canceled ? null : result.filePaths[0]
   })
 
+  ipcMain.handle('showInFolder', (_event, path: string) => shell.showItemInFolder(path))
   ipcMain.handle('getLastWorkspace', () => readSettings().lastWorkspace ?? null)
   ipcMain.handle('setLastWorkspace', (_event, path: string) => updateSettings({ lastWorkspace: path }))
 
   ipcMain.handle('build', (event, path: string) => build(event.sender, path))
   ipcMain.handle('run', (event, projectPath: string) => run(event.sender, projectPath))
   ipcMain.handle('stop', (_event, kind: 'build' | 'run') => stop(kind))
+  ipcMain.handle('readProfiles', (_event, solutionPath: string) => readProfiles(solutionPath))
+  ipcMain.handle('writeProfiles', (_event, solutionPath: string, profiles) => writeProfiles(solutionPath, profiles))
+  // Runs the profile as it is saved, not as the window describes it.
+  ipcMain.handle('runProfile', (event, solutionPath: string, name: string) => {
+    const profile = readProfiles(solutionPath).profiles.find((p) => p.name === name)
+    if (!profile) throw new Error(`No run profile named ${name}`)
+    runProfile(event.sender, dirname(solutionPath), profile)
+  })
 
   createWindow()
 })
