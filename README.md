@@ -17,6 +17,8 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 - `Workspace/` de open solution, files buiten Roslyn, en wat er onder de cursor staat.
 - `Actions/` de Alt+Enter acties, elk een `ISymbolAction` in DI.
 - `Generate/` het Alt+Insert menu en Generate Method.
+- `Refactoring/` refactors die alleen Roslyn gebruiken, zoals Extract method.
+- `Navigation/` go to definition en find usages.
 - `Implementation/` een method body laten schrijven door Claude.
 - `Claude/` `claude -p` aanroepen.
 - `Search/`, `Problems/` Ctrl+T en de diagnostics.
@@ -43,11 +45,12 @@ Naast losse projecten kun je run profiles maken via "New profile..." onderin de 
 
 ## Shortcuts
 
-- Alt+Enter: acties voor het symbol onder de cursor
+- Alt+Enter: acties voor het symbol onder de cursor, met een selectie Extract method, en op een naam die nog niet bestaat (`_exporterFactory.Create(...)`) Create dependency
 - Alt+Insert: Generate, iets toevoegen aan de class waar de cursor in staat
 - Ctrl+T: zoeken naar files, types en members; Tab vult de naam aan, `naam:12` gaat naar regel 12
-- F12 / Ctrl+klik: naar de definitie
+- F12 / Ctrl+klik: naar de definitie; buiten de solution de echte source via SourceLink (read-only)
 - Shift+F12: usages zoeken
+- Ctrl+- / Ctrl+Shift+-: terug en weer vooruit naar waar je was (ook de muisknoppen)
 - Ctrl+Shift+B: solution builden
 - Shift+F10: geselecteerde run configuratie starten
 - Ctrl+F2: stoppen

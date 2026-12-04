@@ -1,7 +1,10 @@
 using Ide.Server.Actions;
 using Ide.Server.Claude;
+using Ide.Server.Common;
 using Ide.Server.Generate;
 using Ide.Server.Implementation;
+using Ide.Server.Navigation;
+using Ide.Server.Refactoring;
 using Ide.Server.Rpc;
 using Ide.Server.Rpc.Endpoints;
 using Ide.Server.RunProfiles;
@@ -26,12 +29,17 @@ static class App
         services.AddSingleton(ClaudeOptions.FromEnvironment());
         services.AddSingleton<ClaudeCli>();
 
+        services.AddSingleton<ClientNotifications>();
+        services.AddSingleton<UserRequests>();
         services.AddSingleton<WorkspaceState>();
         services.AddSingleton<SymbolLocator>();
+        services.AddSingleton<SourceLink>();
+        services.AddSingleton<LibrarySource>();
 
         services.AddSingleton<MethodImplementer>();
         services.AddSingleton<MethodGenerator>();
         services.AddSingleton<RunProfileAdvisor>();
+        services.AddSingleton<CreateDependency>();
 
         // The Alt+Enter menu: every registered action, filtered per symbol.
         services.AddSingleton<ISymbolAction, ImplementFromSignatureAction>();
@@ -48,6 +56,7 @@ static class App
         services.AddSingleton<IRpcEndpoint, GenerateEndpoints>();
         services.AddSingleton<IRpcEndpoint, SearchEndpoints>();
         services.AddSingleton<IRpcEndpoint, NavigationEndpoints>();
+        services.AddSingleton<IRpcEndpoint, RefactoringEndpoints>();
         services.AddSingleton<IRpcEndpoint, ProblemsEndpoints>();
         services.AddSingleton<IRpcEndpoint, RunProfileEndpoints>();
         services.AddSingleton<RpcServer>();

@@ -1,4 +1,5 @@
 import { editorDefaults, monaco } from '../editor'
+import { withProgress } from './progress'
 import { rpc } from '../rpc'
 import type { RunOption, RunProfile, WorkspaceInfo } from '../../../shared/protocol'
 
@@ -234,7 +235,7 @@ export function showProfileDialog(options: ProfileDialogOptions): Promise<Profil
       const timer = window.setInterval(() => (claudeStatus.textContent = `${waiting} ${seconds()}s`), 1000)
 
       try {
-        claudeStatus.textContent = (await work()).replace('{s}', String(seconds()))
+        claudeStatus.textContent = (await withProgress(waiting.replace('...', ''), work)).replace('{s}', String(seconds()))
       } finally {
         window.clearInterval(timer)
         busy = false

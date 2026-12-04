@@ -1,6 +1,7 @@
 import { currentPath, flushSync, openDocument } from '../documents'
-import { currentOffset, editor, getOrCreateModel, monaco, pathOf } from '../editor'
+import { currentOffset, editor, getOrCreateModel, markReadOnly, monaco, pathOf } from '../editor'
 import { rpc } from '../rpc'
+import { whileRequested } from '../ui/busy'
 import { setStatus } from '../ui/status'
 import { showUsages } from '../ui/usagesView'
 
@@ -16,10 +17,11 @@ export function registerNavigation() {
       const result = await rpc('goToDefinition', { path, offset: model.getOffsetAt(position) })
       if (!result.path) return null
 
+      if (result.readOnly) markReadOnly(result.path)
       const target =
         monaco.editor.getModel(monaco.Uri.file(result.path)) ??
         getOrCreateModel(result.path, await rpc('getDocumentText', { path: result.path }))
-      const at = target.getPositionAt(result.offset)
+      const at = result.line > 0 ? new monaco.Position(result.line, result.column || 1) : target.getPositionAt(result.offset)
       return { uri: target.uri, range: new monaco.Range(at.lineNumber, at.column, at.lineNumber, at.column) }
     }
   })
@@ -48,8 +50,8 @@ export async function findUsages() {
   if (!path || offset === null) return
 
   await flushSync()
-  setStatus('Finding usages...')
-  const result = await rpc('findUsages', { path, offset })
+  const result = await whileRequested('Finding usages', () => rpc('findUsages', { path, offset }))
+  if (!result) return
   if (!result.symbolName || result.message) {
     setStatus(result.message ?? 'No symbol at the cursor')
     return

@@ -25,4 +25,17 @@ public static class Formatting
         var changes = await updated.GetTextChangesAsync(original, cancellationToken);
         return changes.Select(c => new TextEdit(c.Span.Start, c.Span.Length, c.NewText ?? "")).ToList();
     }
+
+    // A member's first line has no indentation in ToString(), the rest has the type's; this takes that off.
+    public static string Dedent(string text)
+    {
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        var indent = lines.Skip(1)
+            .Where(l => l.Trim().Length > 0)
+            .Select(l => l.Length - l.TrimStart().Length)
+            .DefaultIfEmpty(0)
+            .Min();
+
+        return string.Join("\n", lines.Select((l, i) => i == 0 || l.Length < indent ? l.TrimStart() : l[indent..]));
+    }
 }

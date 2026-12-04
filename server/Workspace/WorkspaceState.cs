@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace Ide.Server.Workspace;
 
 // The open solution as the editor sees it: edits live here in memory, disk is only touched on save.
-public sealed class WorkspaceState
+public sealed class WorkspaceState(ClientNotifications notifications)
 {
     MSBuildWorkspace? workspace;
 
@@ -30,9 +30,27 @@ public sealed class WorkspaceState
         var diagnostics = new List<string>();
         workspace.RegisterWorkspaceFailedHandler(e => diagnostics.Add(e.Diagnostic.Message));
 
-        Solution = target.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
-            ? (await workspace.OpenProjectAsync(target)).Solution
-            : await workspace.OpenSolutionAsync(target);
+        // Roslyn reports per project; a project is done when its references are resolved.
+        var total = CountProjects(target);
+        var loaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var progress = new Progress<ProjectLoadProgress>(p =>
+        {
+            if (p.Operation == ProjectLoadOperation.Resolve)
+                lock (loaded) loaded.Add(p.FilePath);
+            notifications.Progress("workspace", $"Loading {Path.GetFileNameWithoutExtension(p.FilePath)}", Math.Min(1, loaded.Count / (double)total));
+        });
+
+        notifications.Progress("workspace", $"Loading {Path.GetFileName(target)}", 0);
+        try
+        {
+            Solution = target.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+                ? (await workspace.OpenProjectAsync(target, progress: progress)).Solution
+                : await workspace.OpenSolutionAsync(target, progress: progress);
+        }
+        finally
+        {
+            notifications.Done("workspace");
+        }
 
         this.target = target;
         return new WorkspaceInfo(Path.GetFileName(target), target, ProjectFiles.Describe(Solution), diagnostics);
@@ -83,6 +101,9 @@ public sealed class WorkspaceState
             Solution = document.Project.RemoveDocument(document.Id).Solution;
     }
 
+    // For refactorings that change more than the file in the editor; they hand back the solution they made.
+    public void Replace(Solution solution) => Solution = solution;
+
     public Document? TryGetDocument(string path)
     {
         var id = Solution?.GetDocumentIdsWithFilePath(path).FirstOrDefault();
@@ -111,6 +132,19 @@ public sealed class WorkspaceState
     }
 
     public async Task SaveAsync(string path) => await File.WriteAllTextAsync(path, await GetTextAsync(path));
+
+    // How many projects the solution lists, to tell how far loading is: a .sln names them in Project lines,
+    // a .slnx in Project elements.
+    static int CountProjects(string target)
+    {
+        if (target.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            return 1;
+        var text = File.ReadAllText(target);
+        var count = target.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase)
+            ? System.Text.RegularExpressions.Regex.Matches(text, @"<Project\s+Path=""[^""]+\.csproj""").Count
+            : System.Text.RegularExpressions.Regex.Matches(text, @"^Project\(.*\.csproj""", System.Text.RegularExpressions.RegexOptions.Multiline).Count;
+        return Math.Max(count, 1);
+    }
 
     static string? FindWorkspaceFile(string path)
     {

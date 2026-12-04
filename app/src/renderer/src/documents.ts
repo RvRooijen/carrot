@@ -1,8 +1,8 @@
-import { editor, getOrCreateModel, monaco } from './editor'
+import { editor, getOrCreateModel, isReadOnly, monaco } from './editor'
 import { rpc } from './rpc'
 import { refreshFile, scheduleSolutionRefresh } from './ui/problems'
 import { markActive } from './ui/sidebar'
-import { activeTab, closeTab, dirtyPaths, isOpen, markSaved, showTab } from './ui/tabs'
+import { activeTab, addTab, closeTab, dirtyPaths, isOpen, markSaved, showTab } from './ui/tabs'
 import { setStatus } from './ui/status'
 
 // The open files: which one is active, and keeping the server's copy of the text in sync with the editor.
@@ -39,6 +39,13 @@ export async function openDocument(path: string, at?: Location) {
   editor.focus()
 }
 
+// Opens a file as a tab without leaving the one you are in.
+export async function openInBackground(path: string) {
+  const model = monaco.editor.getModel(monaco.Uri.file(path)) ?? getOrCreateModel(path, await rpc('getDocumentText', { path }))
+  addTab(path, model)
+  onOpened()
+}
+
 export function tabClosed() {
   activePath = activeTab()
   onOpened()
@@ -49,7 +56,7 @@ export function closeActive() {
 }
 
 export async function saveActive() {
-  if (!activePath) return
+  if (!activePath || isReadOnly(activePath)) return
   await flushSync()
   await rpc('saveDocument', { path: activePath })
   markSaved(activePath)

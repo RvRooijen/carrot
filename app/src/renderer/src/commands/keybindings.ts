@@ -6,6 +6,7 @@ import { toggleProblems } from '../ui/problems'
 import { showSearch } from '../ui/searchPopup'
 import { build, run, stop } from './buildRun'
 import { showGenerate, showSymbolActions } from './codeActions'
+import { back, forward } from './history'
 import { findUsages } from './navigation'
 
 export function registerKeybindings() {
@@ -20,6 +21,8 @@ export function registerKeybindings() {
   // Captured on window so these also work when the editor does not have focus.
   const global: { matches: (e: KeyboardEvent) => boolean; run: () => void }[] = [
     { matches: (e) => e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '6', run: toggleProblems },
+    { matches: (e) => e.ctrlKey && !e.shiftKey && !e.altKey && (e.code === 'Minus' || e.code === 'NumpadSubtract'), run: back },
+    { matches: (e) => e.ctrlKey && e.shiftKey && !e.altKey && (e.code === 'Minus' || e.code === 'NumpadSubtract'), run: forward },
     { matches: (e) => e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '4', run: () => toggle('run') },
     { matches: (e) => e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b', run: build },
     { matches: (e) => e.shiftKey && !e.ctrlKey && !e.altKey && e.key === 'F10', run: run },

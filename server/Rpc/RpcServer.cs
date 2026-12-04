@@ -6,7 +6,7 @@ namespace Ide.Server.Rpc;
 // Marks a class whose public methods are callable from the app.
 public interface IRpcEndpoint;
 
-public sealed class RpcServer(IEnumerable<IRpcEndpoint> endpoints)
+public sealed class RpcServer(IEnumerable<IRpcEndpoint> endpoints, ClientNotifications notifications)
 {
     public async Task RunAsync()
     {
@@ -25,6 +25,7 @@ public sealed class RpcServer(IEnumerable<IRpcEndpoint> endpoints)
         foreach (var endpoint in endpoints)
             rpc.AddLocalRpcTarget(endpoint.GetType(), endpoint, options);
 
+        notifications.Attach(rpc);
         rpc.StartListening();
         Console.Error.WriteLine("Ide.Server ready");
         await rpc.Completion;

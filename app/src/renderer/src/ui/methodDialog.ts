@@ -1,4 +1,5 @@
 import { monaco } from '../editor'
+import { withProgress } from './progress'
 import type { MethodPreview, MethodSpec, ParameterSpec } from '../../../shared/protocol'
 
 export interface MethodDialogOptions {
@@ -168,7 +169,7 @@ export function showMethodDialog(options: MethodDialogOptions): Promise<MethodDi
     }
 
     async function startPreview(key: string) {
-      const promise = options.preview(structuredClone(spec))
+      const promise = withProgress(`Writing ${spec.name}`, () => options.preview(structuredClone(spec)))
       running = { key, promise }
       renderPreview()
 

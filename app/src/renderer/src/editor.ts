@@ -14,7 +14,15 @@ const scrollbarSize = parseInt(variable('--scrollbar-size', '10px'))
 monaco.editor.defineTheme('ide-dark', {
   base: 'vs-dark',
   inherit: true,
-  rules: [],
+  // Colors for what Roslyn says a name is (commands/semanticColors.ts), on top of Monaco's own highlighting.
+  rules: [
+    { token: 'roslyn-type', foreground: '4EC9B0' },
+    { token: 'roslyn-interface', foreground: 'B8D7A3' },
+    { token: 'roslyn-parameter', foreground: '9CDCFE' },
+    { token: 'roslyn-local', foreground: 'E6C07B' },
+    { token: 'roslyn-method', foreground: 'DCDCAA' },
+    { token: 'roslyn-member', foreground: 'D19AE0' }
+  ],
   colors: {
     'scrollbar.shadow': '#00000000',
     'scrollbarSlider.background': variable('--scrollbar-thumb', '#ffffff26'),
@@ -27,6 +35,7 @@ export const editorDefaults: monaco.editor.IStandaloneEditorConstructionOptions 
   theme: 'ide-dark',
   automaticLayout: true,
   minimap: { enabled: false },
+  'semanticHighlighting.enabled': true,
   scrollbar: { verticalScrollbarSize: scrollbarSize, horizontalScrollbarSize: scrollbarSize, useShadows: false }
 }
 
@@ -34,6 +43,11 @@ export const editor = monaco.editor.create(document.getElementById('editor')!, {
   ...editorDefaults,
   fontFamily: 'JetBrains Mono, Consolas, monospace',
   fontSize: 14
+})
+
+editor.onDidChangeModel(({ newModelUrl }) => {
+  const path = newModelUrl && pathOf(newModelUrl)
+  editor.updateOptions({ readOnly: path ? readOnlyPaths.has(path) : false })
 })
 
 // The path as the server knows it, per model: Uri.fsPath would lowercase the drive letter.
@@ -47,6 +61,18 @@ export function getOrCreateModel(path: string, text: string) {
 
 export function pathOf(uri: monaco.Uri) {
   return paths.get(uri.toString()) ?? null
+}
+
+// Library source from SourceLink: to read, not to change. Remembered, as these files come back as tabs.
+const readOnlyPaths = new Set<string>(JSON.parse(localStorage.getItem('readOnlyPaths') ?? '[]'))
+
+export function markReadOnly(path: string) {
+  readOnlyPaths.add(path)
+  localStorage.setItem('readOnlyPaths', JSON.stringify([...readOnlyPaths]))
+}
+
+export function isReadOnly(path: string) {
+  return readOnlyPaths.has(path)
 }
 
 const xmlExtensions = ['.csproj', '.props', '.targets', '.slnx', '.config', '.resx', '.xaml']
@@ -73,6 +99,19 @@ export function cursorScreenPosition() {
   const bounds = editor.getDomNode()!.getBoundingClientRect()
   if (!visible) return { x: bounds.left, y: bounds.top }
   return { x: bounds.left + visible.left, y: bounds.top + visible.top + visible.height }
+}
+
+// For a file that is open but not in front: its own undo stack, nothing moves in the editor.
+export function applyEditsTo(model: monaco.editor.ITextModel, edits: TextEdit[]) {
+  model.pushEditOperations(
+    [],
+    edits.map((edit) => {
+      const start = model.getPositionAt(edit.start)
+      const end = model.getPositionAt(edit.start + edit.length)
+      return { range: new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column), text: edit.newText }
+    }),
+    () => null
+  )
 }
 
 export function applyEdits(edits: TextEdit[]) {

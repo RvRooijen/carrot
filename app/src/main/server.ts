@@ -10,7 +10,8 @@ import {
 
 export type Server = ReturnType<typeof startServer>
 
-export function startServer() {
+// onNotification gets what the server pushes on its own, like progress of slow work.
+export function startServer(onNotification: (method: string, params: unknown) => void) {
   const dll =
     process.env.IDE_SERVER_DLL ??
     join(app.getAppPath(), '..', 'server', 'bin', 'Debug', 'net10.0', 'Ide.Server.dll')
@@ -23,6 +24,7 @@ export function startServer() {
     new StreamMessageReader(proc.stdout),
     new StreamMessageWriter(proc.stdin)
   )
+  connection.onNotification('progress', (params: unknown) => onNotification('progress', params))
   connection.listen()
 
   return {

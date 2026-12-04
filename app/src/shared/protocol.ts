@@ -91,6 +91,10 @@ export interface DiagnosticInfo {
 export interface DefinitionResult {
   path: string | null
   offset: number
+  // Set instead of offset for library source fetched through SourceLink (1-based); that file is readOnly.
+  line: number
+  column: number
+  readOnly: boolean
   // Why there is nowhere to go, like a symbol from a library without source.
   message: string | null
 }
@@ -112,6 +116,56 @@ export interface UsagesResult {
   message: string | null
 }
 
+export interface ExtractParameter {
+  name: string
+  type: string
+}
+
+export interface ExtractMethodAnalysis {
+  success: boolean
+  message: string | null
+  returnType: string | null
+  parameters: ExtractParameter[]
+  canBeStatic: boolean
+  mustBeStatic: boolean
+}
+
+export interface ExtractMethodOptions {
+  name: string
+  parameterOrder: string[]
+  visibility: string
+  isStatic: boolean
+}
+
+export interface ExtractMethodResult {
+  success: boolean
+  message: string | null
+  methodText: string | null
+  edits: TextEdit[]
+}
+
+export interface FileEdits {
+  path: string
+  edits: TextEdit[]
+}
+
+// For refactorings across files. edits are for the file the request came from; createdFiles are already on disk.
+export interface MultiFileResult {
+  success: boolean
+  message: string | null
+  edits: TextEdit[]
+  openFileEdits: FileEdits[]
+  createdFiles: string[]
+  workspace: WorkspaceInfo | null
+}
+
+// Names Roslyn knows the kind of, side by side; kinds index into ['type', 'interface', 'parameter', 'local', 'method', 'member'].
+export interface ClassificationResult {
+  starts: number[]
+  lengths: number[]
+  kinds: number[]
+}
+
 export interface ServerApi {
   openWorkspace(req: { path: string }): WorkspaceInfo
   getDocumentText(req: { path: string }): string
@@ -119,6 +173,9 @@ export interface ServerApi {
   saveDocument(req: { path: string }): void
   getSymbolAt(req: { path: string; offset: number }): SymbolInfo | null
   getActions(req: { path: string; offset: number }): ActionInfo[]
+  // Cancels the action the person is waiting on (runAction, generateMethod, createDependency).
+  cancelUserRequest(req: Record<string, never>): void
+  getClassifications(req: { path: string }): ClassificationResult
   runAction(req: { actionId: string; path: string; offset: number }): ActionResult
   getGenerateActions(req: { path: string; offset: number }): GenerateMenu | null
   getTypeNames(req: { path: string; offset: number }): string[]
@@ -128,6 +185,11 @@ export interface ServerApi {
   cancelPreview(req: Record<string, never>): void
   search(req: { query: string }): SearchResult[]
   goToDefinition(req: { path: string; offset: number }): DefinitionResult
+  // openPaths: files open in the app; changes to the others are written to disk by the server.
+  createDependency(req: { path: string; offset: number; interfaceName: string; openPaths: string[] }): MultiFileResult
+  analyzeExtractMethod(req: { path: string; start: number; length: number }): ExtractMethodAnalysis
+  // apply false only builds the method text, for the preview.
+  extractMethod(req: { path: string; start: number; length: number; apply: boolean } & ExtractMethodOptions): ExtractMethodResult
   findUsages(req: { path: string; offset: number }): UsagesResult
   renameFile(req: { path: string; newName: string }): { newPath: string; workspace: WorkspaceInfo }
   deleteFile(req: { path: string }): WorkspaceInfo
@@ -145,6 +207,14 @@ export type RpcParams<M extends RpcMethod> = Parameters<ServerApi[M]>[0]
 export type RpcResult<M extends RpcMethod> = ReturnType<ServerApi[M]>
 
 export type ProcessKind = 'build' | 'run'
+
+// Pushed by the server while it works on something slow; fraction is null when how far it is is not known.
+export interface ProgressNotification {
+  id: string
+  label: string
+  fraction: number | null
+  done: boolean
+}
 
 // .ide/run-profiles.json next to the solution. Paths in it are relative to the solution folder.
 export interface RunProfilesFile {
@@ -216,4 +286,5 @@ export interface IdeBridge {
   onProcessOutput(listener: (kind: ProcessKind, text: string) => void): void
   // code is null when the process was killed.
   onProcessExit(listener: (kind: ProcessKind, code: number | null) => void): void
+  onServerProgress(listener: (progress: ProgressNotification) => void): void
 }

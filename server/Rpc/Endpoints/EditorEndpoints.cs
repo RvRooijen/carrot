@@ -1,11 +1,14 @@
 using Ide.Server.Actions;
+using Ide.Server.Common;
+using Ide.Server.Editor;
+using Ide.Server.Refactoring;
 using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
 
 namespace Ide.Server.Rpc.Endpoints;
 
 // The symbol under the cursor and its Alt+Enter actions.
-public sealed class EditorEndpoints(SymbolLocator locator, IEnumerable<ISymbolAction> actions) : IRpcEndpoint
+public sealed class EditorEndpoints(WorkspaceState workspace, SymbolLocator locator, IEnumerable<ISymbolAction> actions, UserRequests requests) : IRpcEndpoint
 {
     public async Task<SymbolInfo?> GetSymbolAt(PositionRequest request)
     {
@@ -23,7 +26,12 @@ public sealed class EditorEndpoints(SymbolLocator locator, IEnumerable<ISymbolAc
     public async Task<IReadOnlyList<ActionInfo>> GetActions(PositionRequest request)
     {
         if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (_, symbol, _))
-            return [];
+        {
+            // Nothing bound here: maybe a dependency that is used before it exists.
+            var document = workspace.TryGetDocument(request.Path);
+            var target = document == null ? null : await DependencyTarget.FindAsync(document, request.Offset, CancellationToken.None);
+            return target == null ? [] : [new ActionInfo("create-dependency", $"Create dependency {target.SuggestedInterface}...")];
+        }
 
         return actions.Where(a => a.AppliesTo(symbol)).Select(a => new ActionInfo(a.Id, a.Title)).ToList();
     }
@@ -38,13 +46,25 @@ public sealed class EditorEndpoints(SymbolLocator locator, IEnumerable<ISymbolAc
 
         try
         {
-            return await action.RunAsync(document, symbol, CancellationToken.None);
+            return await action.RunAsync(document, symbol, requests.Next());
+        }
+        catch (OperationCanceledException)
+        {
+            return new ActionResult(false, "Cancelled", []);
         }
         catch (Exception e)
         {
             Console.Error.WriteLine(e);
             return new ActionResult(false, $"{action.Title} failed: {e.Message}", []);
         }
+    }
+
+    public void CancelUserRequest(object? request = null) => requests.Cancel();
+
+    public async Task<ClassificationResult> GetClassifications(DocumentRequest request)
+    {
+        var document = workspace.TryGetDocument(request.Path);
+        return document == null ? new ClassificationResult([], [], []) : await Classification.ForDocumentAsync(document, CancellationToken.None);
     }
 
     static string DescribeKind(ISymbol symbol) => symbol switch

@@ -50,6 +50,13 @@ export function showTab(path: string, model: monaco.editor.ITextModel) {
   render()
 }
 
+// A tab next to the others without switching to it.
+export function addTab(path: string, model: monaco.editor.ITextModel) {
+  if (tabs.some((t) => t.path === path)) return
+  tabs.push({ path, viewState: null, savedVersion: model.getAlternativeVersionId() })
+  render()
+}
+
 export function closeTab(path: string) {
   const index = tabs.findIndex((t) => t.path === path)
   if (index < 0) return

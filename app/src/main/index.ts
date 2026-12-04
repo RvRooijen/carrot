@@ -7,9 +7,10 @@ import { startServer, type Server } from './server'
 import { readSettings, updateSettings } from './settings'
 
 let server: Server
+let mainWindow: BrowserWindow | null = null
 
 function createWindow() {
-  const window = new BrowserWindow({
+  const window = (mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
     backgroundColor: '#1e1e1e',
@@ -17,7 +18,7 @@ function createWindow() {
     webPreferences: {
       preload: join(__dirname, '../preload/index.js')
     }
-  })
+  }))
 
   window.maximize()
 
@@ -34,7 +35,9 @@ app.whenReady().then(() => {
     Menu.buildFromTemplate([{ label: 'View', submenu: [{ role: 'toggleDevTools' }] }])
   )
 
-  server = startServer()
+  server = startServer((method, params) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(`server:${method}`, params)
+  })
 
   ipcMain.handle('rpc', (_event, method: string, params: unknown) => server.request(method, params))
 

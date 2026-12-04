@@ -212,14 +212,70 @@ main {
   font-style: italic;
 }
 
-#status {
-  padding: 3px 10px;
+/* Fixed height, so the layout does not jump when the text comes and goes. */
+#statusbar {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 16px;
+  height: 24px;
+  padding: 0 10px;
   background: #2b2b2b;
   border-top: 1px solid #3c3c3c;
   font-family: Consolas, monospace;
   white-space: nowrap;
+}
+
+#status {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+#progress-label {
+  flex-shrink: 0;
+  color: #7fb8ee;
+}
+
+/* The loading bar (ui/progress.ts). */
+#progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+#progress.visible {
+  opacity: 1;
+}
+
+#progress .fill {
+  width: 0;
+  height: 100%;
+  background: #2f65ca;
+  transition: width 0.25s;
+}
+
+#progress.indeterminate .fill {
+  width: 30%;
+  transition: none;
+  animation: progress-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
 }
 
 .action-popup {
@@ -1090,4 +1146,91 @@ body.resizing-y,
 body.resizing-y * {
   cursor: row-resize !important;
   user-select: none;
+}
+
+.dialog.extract-method {
+  width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dialog.extract-method .dialog-title {
+  margin-bottom: 2px;
+}
+
+.dialog.extract-method code {
+  font-family: Consolas, monospace;
+}
+
+.extract-parameters {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.extract-parameter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.extract-parameter code {
+  flex: 1;
+}
+
+.extract-parameters .none {
+  color: #888;
+}
+
+.dialog.extract-method .error:empty {
+  display: none;
+}
+
+/* While a requested action runs (ui/busy.ts): the editor dims, a card at the cursor says what is going on. */
+.monaco-editor-container.busy .view-lines,
+#editor.busy .view-lines {
+  opacity: 0.45;
+  transition: opacity 0.2s;
+}
+
+.busy-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: #2b2b2b;
+  border: 1px solid #2f65ca;
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  color: #ddd;
+  font: 13px system-ui, sans-serif;
+  white-space: nowrap;
+  z-index: 50;
+}
+
+.busy-card .elapsed {
+  min-width: 24px;
+  color: #888;
+  font-family: Consolas, monospace;
+}
+
+.busy-card .hint {
+  color: #777;
+  font-size: 11px;
+}
+
+.busy-card .spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #3c3c3c;
+  border-top-color: #5c9fd6;
+  border-radius: 50%;
+  animation: busy-spin 0.8s linear infinite;
+}
+
+@keyframes busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

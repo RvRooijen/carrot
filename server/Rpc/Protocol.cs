@@ -61,7 +61,48 @@ public record ProposeRunProfileRequest(string SolutionPath, string Name, IReadOn
 public record RunProfileProposal(bool Success, string? Message, string? Profile);
 
 // Message says why there is nowhere to go, like a symbol from a library without source.
-public record DefinitionResult(string? Path, int Offset, string? Message);
+// Line and Column (1-based) are set instead of Offset for source fetched through SourceLink, which is ReadOnly.
+public record DefinitionResult(string? Path, int Offset, string? Message, int Line = 0, int Column = 0, bool ReadOnly = false);
 public record UsagesResult(string? SymbolName, IReadOnlyList<Usage> Usages, string? Message);
 // LineText is the whole line; Column is where the symbol starts in it (0-based), Length how long it is.
 public record Usage(string Path, int Offset, int Line, int Column, int Length, string LineText, bool IsDefinition);
+
+public record SelectionRequest(string Path, int Start, int Length);
+// What Extract method would make of a selection, for the dialog.
+public record ExtractMethodAnalysis(
+    bool Success,
+    string? Message,
+    string? ReturnType,
+    IReadOnlyList<ExtractParameter> Parameters,
+    bool CanBeStatic,
+    bool MustBeStatic);
+public record ExtractParameter(string Name, string Type);
+// Apply false only builds the method, for the preview.
+public record ExtractMethodRequest(
+    string Path,
+    int Start,
+    int Length,
+    string Name,
+    IReadOnlyList<string> ParameterOrder,
+    string Visibility,
+    bool IsStatic,
+    bool Apply);
+public record ExtractMethodResult(bool Success, string? Message, string? MethodText, IReadOnlyList<TextEdit> Edits);
+
+// OpenPaths: files open in the app. Changes to those come back as edits; files that are not open are written to disk.
+public record CreateDependencyRequest(string Path, int Offset, string InterfaceName, IReadOnlyList<string> OpenPaths);
+public record FileEdits(string Path, IReadOnlyList<TextEdit> Edits);
+// Edits are for the file the request came from; CreatedFiles are new files, already on disk.
+public record MultiFileResult(
+    bool Success,
+    string? Message,
+    IReadOnlyList<TextEdit> Edits,
+    IReadOnlyList<FileEdits> OpenFileEdits,
+    IReadOnlyList<string> CreatedFiles,
+    WorkspaceInfo? Workspace);
+
+// Pushed to the app while the server works on something slow. Fraction is null when how far it is is not known.
+public record ProgressNotification(string Id, string Label, double? Fraction, bool Done);
+
+// Spans of names that get their own color: Starts, Lengths and Kinds side by side, Kinds as in Classification.Kinds.
+public record ClassificationResult(IReadOnlyList<int> Starts, IReadOnlyList<int> Lengths, IReadOnlyList<int> Kinds);

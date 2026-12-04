@@ -4,6 +4,7 @@ import { icons } from '../ui/icons'
 import { OutputView } from '../ui/outputView'
 import { showProfileDialog } from '../ui/profileDialog'
 import { RunConfigPicker } from '../ui/runConfigPicker'
+import { beginProgress, endProgress } from '../ui/progress'
 import { setStatus } from '../ui/status'
 import type { ProcessKind, RunProfile, RunProfilesFile, WorkspaceInfo } from '../../../shared/protocol'
 
@@ -35,6 +36,7 @@ export function initBuildRun() {
 
   window.ide.onProcessOutput((kind, text) => outputs[kind].append(text))
   window.ide.onProcessExit((kind, code) => {
+    if (kind === 'build' && buildProgress) endProgress(buildProgress)
     outputs[kind].flush()
     active.delete(kind)
     setState(kind, code === 0 ? 'ok' : code === null ? 'stopped' : 'failed')
@@ -58,9 +60,14 @@ export async function build() {
 }
 
 // The solution or one project.
+// A build ends; a run keeps going, so only builds show in the loading bar.
+let buildProgress: string | null = null
+
 export async function buildPath(path: string, name: string) {
   await saveAll()
   begin('build')
+  if (buildProgress) endProgress(buildProgress)
+  buildProgress = beginProgress(`Building ${name}`)
   setStatus(`Building ${name}...`)
   await window.ide.build(path)
 }

@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis;
 namespace Ide.Server.Rpc.Endpoints;
 
 // Alt+Insert: what can be added to the type at the cursor, and the Generate Method dialog.
-public sealed class GenerateEndpoints(WorkspaceState workspace, SymbolLocator locator, MethodGenerator generator) : IRpcEndpoint
+public sealed class GenerateEndpoints(WorkspaceState workspace, SymbolLocator locator, MethodGenerator generator, UserRequests requests) : IRpcEndpoint
 {
     // One preview at a time: a newer signature cancels the Claude call for the older one.
     readonly LatestOnly previews = new();
@@ -41,7 +41,11 @@ public sealed class GenerateEndpoints(WorkspaceState workspace, SymbolLocator lo
 
         try
         {
-            return await generator.RunAsync(document, type, request, CancellationToken.None);
+            return await generator.RunAsync(document, type, request, requests.Next());
+        }
+        catch (OperationCanceledException)
+        {
+            return new ActionResult(false, "Cancelled", []);
         }
         catch (Exception e)
         {

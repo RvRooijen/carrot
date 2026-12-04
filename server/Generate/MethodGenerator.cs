@@ -47,7 +47,7 @@ public sealed class MethodGenerator(MethodImplementer implementer)
         var root = await implemented.GetSyntaxRootAsync(cancellationToken);
         var method = root!.GetAnnotatedNodes(marker).OfType<MethodDeclarationSyntax>().Single();
 
-        return new MethodPreview(true, null, Dedent(method.ToString()), body.ToString());
+        return new MethodPreview(true, null, Formatting.Dedent(method.ToString()), body.ToString());
     }
 
     static async Task<(Document Document, MethodDeclarationSyntax Stub, IMethodSymbol Symbol, SyntaxAnnotation Marker)> AddStubAsync(
@@ -114,18 +114,5 @@ public sealed class MethodGenerator(MethodImplementer implementer)
             return "Signature does not parse";
 
         return null;
-    }
-
-    // The method's first line has no indentation in ToString(), the rest has the class's.
-    static string Dedent(string text)
-    {
-        var lines = text.Replace("\r\n", "\n").Split('\n');
-        var indent = lines.Skip(1)
-            .Where(l => l.Trim().Length > 0)
-            .Select(l => l.Length - l.TrimStart().Length)
-            .DefaultIfEmpty(0)
-            .Min();
-
-        return string.Join("\n", lines.Select((l, i) => i == 0 || l.Length < indent ? l.TrimStart() : l[indent..]));
     }
 }

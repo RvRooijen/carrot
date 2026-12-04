@@ -15,7 +15,8 @@ const bridge: IdeBridge = {
   writeProfiles: (solutionPath, profiles) => ipcRenderer.invoke('writeProfiles', solutionPath, profiles),
   runProfile: (solutionPath, name) => ipcRenderer.invoke('runProfile', solutionPath, name),
   onProcessOutput: (listener) => ipcRenderer.on('process:output', (_event, kind, text) => listener(kind, text)),
-  onProcessExit: (listener) => ipcRenderer.on('process:exit', (_event, kind, code) => listener(kind, code))
+  onProcessExit: (listener) => ipcRenderer.on('process:exit', (_event, kind, code) => listener(kind, code)),
+  onServerProgress: (listener) => ipcRenderer.on('server:progress', (_event, progress) => listener(progress))
 }
 
 contextBridge.exposeInMainWorld('ide', bridge)

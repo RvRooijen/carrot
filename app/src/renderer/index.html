@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
+    <div id="progress"><div class="fill"></div></div>
     <header id="toolbar">
       <button id="main-menu" class="icon-button" title="Menu"></button>
       <span id="workspace-name"></span>
@@ -34,7 +35,7 @@
         </div>
       </section>
     </main>
-    <footer id="status"></footer>
+    <footer id="statusbar"><span id="status"></span><span id="progress-label"></span></footer>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>
