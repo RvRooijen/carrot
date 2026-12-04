@@ -33,15 +33,28 @@ public sealed class RefactoringEndpoints(WorkspaceState workspace, CreateDepende
         }
     }
 
-    public async Task<MultiFileResult> CreateDependency(CreateDependencyRequest request)
+    public async Task<DependencyProposal> ProposeDependency(CreateDependencyRequest request)
     {
         try
         {
-            return await createDependency.RunAsync(request, requests.Next());
+            return await createDependency.ProposeAsync(request, requests.Next());
         }
         catch (OperationCanceledException)
         {
-            return new MultiFileResult(false, "Cancelled", [], [], [], null);
+            return new DependencyProposal(false, "Cancelled", 0, [], []);
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return new DependencyProposal(false, e.Message, 0, [], []);
+        }
+    }
+
+    public async Task<MultiFileResult> ApplyDependency(ApplyProposalRequest request)
+    {
+        try
+        {
+            return await createDependency.ApplyAsync(request);
         }
         catch (Exception e)
         {
@@ -49,4 +62,6 @@ public sealed class RefactoringEndpoints(WorkspaceState workspace, CreateDepende
             return new MultiFileResult(false, e.Message, [], [], [], null);
         }
     }
+
+    public void DiscardDependency(object? request = null) => createDependency.Discard();
 }

@@ -1,6 +1,7 @@
 using Ide.Server.Actions;
 using Ide.Server.Common;
 using Ide.Server.Editor;
+using Ide.Server.Triggers;
 using Ide.Server.Refactoring;
 using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
@@ -8,7 +9,12 @@ using Microsoft.CodeAnalysis;
 namespace Ide.Server.Rpc.Endpoints;
 
 // The symbol under the cursor and its Alt+Enter actions.
-public sealed class EditorEndpoints(WorkspaceState workspace, SymbolLocator locator, IEnumerable<ISymbolAction> actions, UserRequests requests) : IRpcEndpoint
+public sealed class EditorEndpoints(
+    WorkspaceState workspace,
+    SymbolLocator locator,
+    IEnumerable<ISymbolAction> actions,
+    IEnumerable<ITypingTrigger> triggers,
+    UserRequests requests) : IRpcEndpoint
 {
     public async Task<SymbolInfo?> GetSymbolAt(PositionRequest request)
     {
@@ -60,6 +66,29 @@ public sealed class EditorEndpoints(WorkspaceState workspace, SymbolLocator loca
     }
 
     public void CancelUserRequest(object? request = null) => requests.Cancel();
+
+    public async Task<HoverResult> GetHover(PositionRequest request)
+    {
+        if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (document, symbol, span))
+            return new HoverResult(null, 0, 0);
+
+        return new HoverResult(await Hover.MarkdownAsync(document, symbol, request.Offset, CancellationToken.None), span.Start, span.Length);
+    }
+
+    public async Task<SignatureHelpResult?> GetSignatureHelp(PositionRequest request)
+    {
+        var document = workspace.TryGetDocument(request.Path);
+        return document == null ? null : await SignatureHelp.AtAsync(document, request.Offset, CancellationToken.None);
+    }
+
+    public async Task<TriggerResult> ExpandTrigger(TriggerRequest request)
+    {
+        var document = workspace.TryGetDocument(request.Path);
+        var trigger = triggers.FirstOrDefault(t => t.Id == request.Trigger);
+        return document == null || trigger == null
+            ? new TriggerResult([], -1)
+            : await trigger.ExpandAsync(document, request.Offset, CancellationToken.None);
+    }
 
     public async Task<ClassificationResult> GetClassifications(DocumentRequest request)
     {

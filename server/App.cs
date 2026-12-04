@@ -1,6 +1,7 @@
 using Ide.Server.Actions;
 using Ide.Server.Claude;
 using Ide.Server.Common;
+using Ide.Server.Completion;
 using Ide.Server.Generate;
 using Ide.Server.Implementation;
 using Ide.Server.Navigation;
@@ -8,6 +9,7 @@ using Ide.Server.Refactoring;
 using Ide.Server.Rpc;
 using Ide.Server.Rpc.Endpoints;
 using Ide.Server.RunProfiles;
+using Ide.Server.Triggers;
 using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +37,7 @@ static class App
         services.AddSingleton<SymbolLocator>();
         services.AddSingleton<SourceLink>();
         services.AddSingleton<LibrarySource>();
+        services.AddSingleton<Completions>();
 
         services.AddSingleton<MethodImplementer>();
         services.AddSingleton<MethodGenerator>();
@@ -50,6 +53,9 @@ static class App
         services.AddSingleton<ISymbolAction>(new PlaceholderAction("extract-interface", "Extract interface",
             s => s is INamedTypeSymbol { TypeKind: TypeKind.Class }));
 
+        // Typing triggers, by the id the app sends when it sees one typed.
+        services.AddSingleton<ITypingTrigger, DocumentationComment>();
+
         // Every endpoint class is an RPC target; its public methods are the protocol.
         services.AddSingleton<IRpcEndpoint, WorkspaceEndpoints>();
         services.AddSingleton<IRpcEndpoint, EditorEndpoints>();
@@ -57,6 +63,7 @@ static class App
         services.AddSingleton<IRpcEndpoint, SearchEndpoints>();
         services.AddSingleton<IRpcEndpoint, NavigationEndpoints>();
         services.AddSingleton<IRpcEndpoint, RefactoringEndpoints>();
+        services.AddSingleton<IRpcEndpoint, CompletionEndpoints>();
         services.AddSingleton<IRpcEndpoint, ProblemsEndpoints>();
         services.AddSingleton<IRpcEndpoint, RunProfileEndpoints>();
         services.AddSingleton<RpcServer>();

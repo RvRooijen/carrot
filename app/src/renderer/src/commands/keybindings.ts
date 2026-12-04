@@ -8,6 +8,7 @@ import { build, run, stop } from './buildRun'
 import { showGenerate, showSymbolActions } from './codeActions'
 import { back, forward } from './history'
 import { findUsages } from './navigation'
+import { redo, undo } from './operations'
 
 export function registerKeybindings() {
   const { KeyMod, KeyCode } = monaco
@@ -16,6 +17,13 @@ export function registerKeybindings() {
   editor.addAction({ id: 'ide.closeTab', label: 'Close tab', keybindings: [KeyMod.CtrlCmd | KeyCode.F4], run: closeActive })
   editor.addAction({ id: 'ide.actions', label: 'Symbol actions', keybindings: [KeyMod.Alt | KeyCode.Enter], run: showSymbolActions })
   editor.addAction({ id: 'ide.generate', label: 'Generate', keybindings: [KeyMod.Alt | KeyCode.Insert], run: showGenerate })
+  editor.addAction({ id: 'ide.undo', label: 'Undo', keybindings: [KeyMod.CtrlCmd | KeyCode.KeyZ], run: undo })
+  editor.addAction({
+    id: 'ide.redo',
+    label: 'Redo',
+    keybindings: [KeyMod.CtrlCmd | KeyCode.KeyY, KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyZ],
+    run: redo
+  })
   editor.addAction({ id: 'ide.findUsages', label: 'Find usages', keybindings: [KeyMod.Shift | KeyCode.F12], run: findUsages })
 
   // Captured on window so these also work when the editor does not have focus.

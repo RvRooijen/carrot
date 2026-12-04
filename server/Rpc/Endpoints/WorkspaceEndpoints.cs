@@ -18,6 +18,12 @@ public sealed class WorkspaceEndpoints(WorkspaceState workspace) : IRpcEndpoint
         return new RenameFileResult(newPath, workspace.Describe());
     }
 
+    public async Task<WorkspaceInfo> CreateFile(CreateFileRequest request)
+    {
+        await workspace.CreateAsync(request.Path, request.Text);
+        return workspace.Describe();
+    }
+
     public WorkspaceInfo DeleteFile(DocumentRequest request)
     {
         workspace.Delete(request.Path);

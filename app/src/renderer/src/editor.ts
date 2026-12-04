@@ -36,6 +36,9 @@ export const editorDefaults: monaco.editor.IStandaloneEditorConstructionOptions 
   automaticLayout: true,
   minimap: { enabled: false },
   'semanticHighlighting.enabled': true,
+  // Completion comes from Roslyn (commands/completion.ts), not from the words in the file.
+  wordBasedSuggestions: 'off',
+  quickSuggestions: { other: true, comments: false, strings: false },
   scrollbar: { verticalScrollbarSize: scrollbarSize, horizontalScrollbarSize: scrollbarSize, useShadows: false }
 }
 

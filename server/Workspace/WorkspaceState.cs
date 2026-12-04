@@ -92,6 +92,27 @@ public sealed class WorkspaceState(ClientNotifications notifications)
         return newPath;
     }
 
+    // A new file on disk, and in the project whose folder it is in when it is C#.
+    public async Task CreateAsync(string path, string text)
+    {
+        if (File.Exists(path))
+            throw new InvalidOperationException($"{Path.GetFileName(path)} already exists");
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, text);
+
+        var project = Solution?.Projects
+            .Where(p => p.FilePath != null && path.StartsWith(Path.GetDirectoryName(p.FilePath)! + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p => p.FilePath!.Length)
+            .FirstOrDefault();
+        if (project != null && path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            var relative = Path.GetRelativePath(Path.GetDirectoryName(project.FilePath)!, Path.GetDirectoryName(path)!);
+            var folders = relative == "." ? [] : relative.Split(Path.DirectorySeparatorChar);
+            Solution = project.AddDocument(Path.GetFileName(path), SourceText.From(text), folders, path).Project.Solution;
+        }
+    }
+
     public void Delete(string path)
     {
         var document = TryGetDocument(path);

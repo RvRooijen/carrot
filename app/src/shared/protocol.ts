@@ -157,6 +157,8 @@ export interface MultiFileResult {
   openFileEdits: FileEdits[]
   createdFiles: string[]
   workspace: WorkspaceInfo | null
+  // Files that were not open and were changed on disk, with their text before and after.
+  writtenFiles: { path: string; before: string; after: string }[] | null
 }
 
 // Names Roslyn knows the kind of, side by side; kinds index into ['type', 'interface', 'parameter', 'local', 'method', 'member'].
@@ -164,6 +166,55 @@ export interface ClassificationResult {
   starts: number[]
   lengths: number[]
   kinds: number[]
+}
+
+export interface CompletionEntry {
+  label: string
+  labelSuffix: string | null
+  description: string | null
+  kind: string
+  filterText: string
+  sortText: string
+  preselect: boolean
+}
+
+// All items replace the same span; listId and an item's index ask for its details.
+export interface CompletionList {
+  listId: number
+  spanStart: number
+  spanLength: number
+  items: CompletionEntry[]
+}
+
+export interface CompletionDetails {
+  documentation: string | null
+  // null: the label is what gets typed.
+  insertText: string | null
+  // What else accepting it changes, like adding a using directive.
+  additionalEdits: TextEdit[]
+}
+
+// Parameters are [start, end) within the label.
+export interface SignatureEntry {
+  label: string
+  documentation: string | null
+  parameters: { start: number; end: number; documentation: string | null }[]
+}
+
+export interface SignatureHelpResult {
+  signatures: SignatureEntry[]
+  activeSignature: number
+  activeParameter: number
+}
+
+// What a multi-file change would do, to look at before applying. A diff line's kind is ' ', '-', '+',
+// or '~' for skipped unchanged lines.
+export interface ChangeProposal {
+  success: boolean
+  message: string | null
+  proposalId: number
+  newFiles: { path: string; text: string }[]
+  changes: { path: string; lines: { kind: ' ' | '-' | '+' | '~'; text: string }[] }[]
 }
 
 export interface ServerApi {
@@ -176,6 +227,15 @@ export interface ServerApi {
   // Cancels the action the person is waiting on (runAction, generateMethod, createDependency).
   cancelUserRequest(req: Record<string, never>): void
   getClassifications(req: { path: string }): ClassificationResult
+  // triggerCharacter: what was typed to ask for completion, null when asked for explicitly.
+  getCompletions(req: { path: string; offset: number; triggerCharacter: string | null }): CompletionList
+  getCompletionDetails(req: { listId: number; index: number }): CompletionDetails
+  // null outside a call.
+  getSignatureHelp(req: { path: string; offset: number }): SignatureHelpResult | null
+  // markdown is null when there is nothing to show.
+  getHover(req: { path: string; offset: number }): { markdown: string | null; spanStart: number; spanLength: number }
+  // cursor is where the cursor goes after the edits, -1 when the trigger does not apply there.
+  expandTrigger(req: { path: string; offset: number; trigger: string }): { edits: TextEdit[]; cursor: number }
   runAction(req: { actionId: string; path: string; offset: number }): ActionResult
   getGenerateActions(req: { path: string; offset: number }): GenerateMenu | null
   getTypeNames(req: { path: string; offset: number }): string[]
@@ -185,14 +245,18 @@ export interface ServerApi {
   cancelPreview(req: Record<string, never>): void
   search(req: { query: string }): SearchResult[]
   goToDefinition(req: { path: string; offset: number }): DefinitionResult
+  // Works out Create dependency without writing anything; applyDependency writes it.
+  proposeDependency(req: { path: string; offset: number; interfaceName: string; openPaths: string[] }): ChangeProposal
   // openPaths: files open in the app; changes to the others are written to disk by the server.
-  createDependency(req: { path: string; offset: number; interfaceName: string; openPaths: string[] }): MultiFileResult
+  applyDependency(req: { proposalId: number; openPaths: string[] }): MultiFileResult
+  discardDependency(req: Record<string, never>): void
   analyzeExtractMethod(req: { path: string; start: number; length: number }): ExtractMethodAnalysis
   // apply false only builds the method text, for the preview.
   extractMethod(req: { path: string; start: number; length: number; apply: boolean } & ExtractMethodOptions): ExtractMethodResult
   findUsages(req: { path: string; offset: number }): UsagesResult
   renameFile(req: { path: string; newName: string }): { newPath: string; workspace: WorkspaceInfo }
   deleteFile(req: { path: string }): WorkspaceInfo
+  createFile(req: { path: string; text: string }): WorkspaceInfo
   discoverRunOptions(req: { solutionPath: string; projects: string[] }): RunOptionsDiscovery
   // options is the JSON of the RunOption list with the chosen values.
   proposeRunProfile(req: { solutionPath: string; name: string; projects: string[]; options: string; sessionId: string | null }): RunProfileProposal

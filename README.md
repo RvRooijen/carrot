@@ -19,6 +19,7 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 - `Generate/` het Alt+Insert menu en Generate Method.
 - `Refactoring/` refactors die alleen Roslyn gebruiken, zoals Extract method.
 - `Navigation/` go to definition en find usages.
+- `Triggers/` dingen die je typt en die Roslyn uitbreidt, zoals `///`. Elke trigger is een `ITypingTrigger` in DI; de app herkent het typen in `commands/typingTriggers.ts`.
 - `Implementation/` een method body laten schrijven door Claude.
 - `Claude/` `claude -p` aanroepen.
 - `Search/`, `Problems/` Ctrl+T en de diagnostics.

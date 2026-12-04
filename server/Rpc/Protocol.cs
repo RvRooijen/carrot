@@ -93,16 +93,52 @@ public record ExtractMethodResult(bool Success, string? Message, string? MethodT
 public record CreateDependencyRequest(string Path, int Offset, string InterfaceName, IReadOnlyList<string> OpenPaths);
 public record FileEdits(string Path, IReadOnlyList<TextEdit> Edits);
 // Edits are for the file the request came from; CreatedFiles are new files, already on disk.
+// WrittenFiles are files that were not open and were changed on disk directly, with their text before and after,
+// so the app can undo it.
 public record MultiFileResult(
     bool Success,
     string? Message,
     IReadOnlyList<TextEdit> Edits,
     IReadOnlyList<FileEdits> OpenFileEdits,
     IReadOnlyList<string> CreatedFiles,
-    WorkspaceInfo? Workspace);
+    WorkspaceInfo? Workspace,
+    IReadOnlyList<WrittenFile>? WrittenFiles = null);
+public record WrittenFile(string Path, string Before, string After);
+public record CreateFileRequest(string Path, string Text);
 
 // Pushed to the app while the server works on something slow. Fraction is null when how far it is is not known.
 public record ProgressNotification(string Id, string Label, double? Fraction, bool Done);
 
 // Spans of names that get their own color: Starts, Lengths and Kinds side by side, Kinds as in Classification.Kinds.
 public record ClassificationResult(IReadOnlyList<int> Starts, IReadOnlyList<int> Lengths, IReadOnlyList<int> Kinds);
+
+// A typing trigger fired at Offset (where the cursor is after typing it), like `///` above a method.
+public record TriggerRequest(string Path, int Offset, string Trigger);
+// Cursor is where the cursor goes in the text after the edits; -1 when the trigger does not apply here.
+public record TriggerResult(IReadOnlyList<TextEdit> Edits, int Cursor);
+
+// Markdown for the hover tooltip; null when there is nothing to show.
+public record HoverResult(string? Markdown, int SpanStart, int SpanLength);
+
+// TriggerCharacter is the character typed that asked for completion, or null when asked for explicitly (Ctrl+Space).
+public record CompletionRequest(string Path, int Offset, string? TriggerCharacter);
+// Items share one replacement span. ListId and the item's index identify it when its details are asked for.
+public record CompletionList(int ListId, int SpanStart, int SpanLength, IReadOnlyList<CompletionEntry> Items);
+public record CompletionEntry(string Label, string? LabelSuffix, string? Description, string Kind, string FilterText, string SortText, bool Preselect);
+public record CompletionDetailsRequest(int ListId, int Index);
+// The full text change of the item, with what else it changes (a using directive) as AdditionalEdits.
+public record CompletionDetails(string? Documentation, string? InsertText, IReadOnlyList<TextEdit> AdditionalEdits);
+
+// The overloads of the call the cursor is in, with which one and which parameter it is at; null outside a call.
+public record SignatureHelpResult(IReadOnlyList<SignatureEntry> Signatures, int ActiveSignature, int ActiveParameter);
+// Parameters are the [start, end) of each parameter within Label.
+public record SignatureEntry(string Label, string? Documentation, IReadOnlyList<SignatureParameter> Parameters);
+public record SignatureParameter(int Start, int End, string? Documentation);
+
+// What Create dependency would do, to look at before applying: the new files whole, and per changed file the
+// lines that change with a line of context. Kind is " ", "-", "+", or "~" for skipped lines between changes.
+public record DependencyProposal(bool Success, string? Message, int ProposalId, IReadOnlyList<NewFilePreview> NewFiles, IReadOnlyList<FileChangePreview> Changes);
+public record NewFilePreview(string Path, string Text);
+public record FileChangePreview(string Path, IReadOnlyList<DiffLine> Lines);
+public record DiffLine(string Kind, string Text);
+public record ApplyProposalRequest(int ProposalId, IReadOnlyList<string> OpenPaths);

@@ -6,12 +6,34 @@ namespace Ide.Server.Roslyn;
 
 public static class Formatting
 {
-    // Formats with the file's own line endings, otherwise the edits mix \r\n into a \n file or the other way around.
-    public static async Task<Document> FormatAnnotatedAsync(Document document, CancellationToken cancellationToken)
+    // Formats what is annotated in the file's own style: its line endings, and tabs or spaces as it indents now.
+    // Roslyn's defaults (spaces, \r\n) would otherwise mix into a file that does it differently.
+    public static async Task<Document> FormatAnnotatedAsync(Document document, CancellationToken cancellationToken) =>
+        await Formatter.FormatAsync(document, Formatter.Annotation, await OptionsAsync(document, document, cancellationToken), cancellationToken);
+
+    // A whole file, in the style of another one: for new files that go next to it.
+    public static async Task<Document> FormatLikeAsync(Document document, Document like, CancellationToken cancellationToken) =>
+        await Formatter.FormatAsync(document, await OptionsAsync(document, like, cancellationToken), cancellationToken);
+
+    static async Task<Microsoft.CodeAnalysis.Options.OptionSet> OptionsAsync(Document document, Document like, CancellationToken cancellationToken)
     {
-        var options = document.Project.Solution.Options.WithChangedOption(
-            FormattingOptions.NewLine, LanguageNames.CSharp, await NewLineAsync(document, cancellationToken));
-        return await Formatter.FormatAsync(document, Formatter.Annotation, options, cancellationToken);
+        var text = (await like.GetTextAsync(cancellationToken)).ToString();
+        var indented = text.Split('\n').Where(l => l.Length > 0 && (l[0] == '\t' || l[0] == ' ')).ToList();
+        var tabs = indented.Count(l => l[0] == '\t') > indented.Count / 2;
+        var size = tabs ? 4 : SpaceIndentation(indented);
+
+        return document.Project.Solution.Options
+            .WithChangedOption(FormattingOptions.NewLine, LanguageNames.CSharp, text.Contains("\r\n") ? "\r\n" : "\n")
+            .WithChangedOption(FormattingOptions.UseTabs, LanguageNames.CSharp, tabs)
+            .WithChangedOption(FormattingOptions.TabSize, LanguageNames.CSharp, size)
+            .WithChangedOption(FormattingOptions.IndentationSize, LanguageNames.CSharp, size);
+    }
+
+    // The smallest step the lines are indented by, 2 or 4.
+    static int SpaceIndentation(IEnumerable<string> lines)
+    {
+        var depths = lines.Select(l => l.Length - l.TrimStart(' ').Length).Where(d => d > 0).ToList();
+        return depths.Count > 0 && depths.All(d => d % 4 == 0) ? 4 : depths.Count > 0 && depths.Min() == 2 ? 2 : 4;
     }
 
     public static async Task<string> NewLineAsync(Document document, CancellationToken cancellationToken)

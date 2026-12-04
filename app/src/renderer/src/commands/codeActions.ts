@@ -3,7 +3,9 @@ import { applyEdits, applyEditsTo, currentOffset, cursorScreenPosition, editor, 
 import { rpc } from '../rpc'
 import { showActionPopup } from '../ui/actionPopup'
 import { showExtractMethodDialog } from '../ui/extractMethodDialog'
+import { showChangePreview } from '../ui/changePreviewDialog'
 import { askText } from '../ui/inputDialog'
+import { record, type Operation } from './operations'
 import { renderSidebar } from '../ui/sidebar'
 import { openPaths } from '../ui/tabs'
 import { showMethodDialog } from '../ui/methodDialog'
@@ -45,17 +47,41 @@ async function createDependency(path: string, offset: number, title: string) {
   editor.focus()
   if (!interfaceName) return
 
-  const result = await runAndApply(`Create ${interfaceName}`, () =>
-    rpc('createDependency', { path, offset, interfaceName, openPaths: openPaths() })
+  // First what it would do, written by Claude; only after Apply does anything change.
+  const proposal = await whileRequested(`Creating ${interfaceName}`, () =>
+    rpc('proposeDependency', { path, offset, interfaceName, openPaths: openPaths() }), () => rpc('cancelUserRequest', {})
   )
-  if (!result?.success) return
+  if (!proposal?.success) {
+    setStatus(proposal?.message ?? `Create ${interfaceName}: cancelled`)
+    return
+  }
+  const apply = await showChangePreview(`Create ${interfaceName}`, proposal)
+  editor.focus()
+  if (!apply) {
+    rpc('discardDependency', {})
+    setStatus(`Create ${interfaceName}: cancelled`)
+    return
+  }
 
+  lastOperation = null
+  const result = await runAndApply(`Create ${interfaceName}`, () => rpc('applyDependency', { proposalId: proposal.proposalId, openPaths: openPaths() }))
+  if (!result?.success) return
+  const operation = lastOperation as Operation | null
+
+  // Everything else it changed goes into the same operation, so Ctrl+Z takes it all back.
   for (const file of result.openFileEdits) {
     const model = monaco.editor.getModel(monaco.Uri.file(file.path))
-    if (model) applyEditsTo(model, file.edits)
+    if (!model) continue
+    const before = model.getValue()
+    applyEditsTo(model, file.edits)
+    operation?.others.push({ path: file.path, before, after: model.getValue(), open: true })
   }
+  for (const file of result.writtenFiles ?? []) operation?.others.push({ ...file, open: false })
   if (result.workspace) renderSidebar(result.workspace)
-  for (const created of result.createdFiles) await openInBackground(created)
+  for (const created of result.createdFiles) {
+    await openInBackground(created)
+    operation?.created.push({ path: created, text: await rpc('getDocumentText', { path: created }) })
+  }
 }
 
 async function showSelectionActions(path: string, selection: monaco.Selection) {
@@ -140,7 +166,12 @@ async function runAndApply<T extends ActionResult>(title: string, run: () => Pro
     return null
   }
 
+  const alternativeBefore = model.getAlternativeVersionId()
   applyEdits(result.edits)
+  if (result.edits.length) lastOperation = record(title, model, alternativeBefore)
   setStatus(result.message ?? (result.success ? `${title} done` : `${title} failed`))
   return result
 }
+
+// The operation runAndApply recorded last, for a caller that changes more files to add those to it.
+let lastOperation: Operation | null = null
