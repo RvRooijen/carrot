@@ -44,5 +44,23 @@ public sealed class RunProfileEndpoints(RunProfileAdvisor advisor) : IRpcEndpoin
         }
     }
 
+    public async Task<RunProfileReview> ReviewTryRun(ReviewTryRunRequest request)
+    {
+        var cancellationToken = calls.Next();
+        try
+        {
+            return await advisor.ReviewAsync(request, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return new RunProfileReview(false, "Cancelled", null, null);
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return new RunProfileReview(false, e.Message, null, null);
+        }
+    }
+
     public void CancelRunProfileCall(object? request = null) => calls.Cancel();
 }

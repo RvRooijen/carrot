@@ -208,6 +208,10 @@ main {
   color: #ddd;
 }
 
+.tab.preview .label {
+  font-style: italic;
+}
+
 .tab.dirty .label {
   font-style: italic;
 }
@@ -734,6 +738,17 @@ main {
   background: none;
 }
 
+.context-menu .item.has-submenu {
+  position: relative;
+  padding-right: 28px;
+}
+
+.context-menu .item.has-submenu::after {
+  content: '›';
+  position: absolute;
+  right: 10px;
+}
+
 .context-menu .separator {
   height: 1px;
   margin: 4px 0;
@@ -899,19 +914,85 @@ main {
 }
 
 .dialog.profiles {
-  width: 720px;
-  max-height: 90vh;
+  width: min(900px, 92vw);
+  height: 86vh;
   display: flex;
   flex-direction: column;
 }
 
+.dialog.profiles .dialog-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.profile-pages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: normal;
+}
+
+.dialog .profile-pages .page-link {
+  padding: 2px 8px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: #888;
+}
+
+.dialog .profile-pages .page-link.current {
+  border-color: #4a7fae;
+  color: #ddd;
+}
+
+.dialog .profile-pages .page-link:hover:not(:disabled):not(.current) {
+  color: #ccc;
+}
+
+.profile-pages .page-arrow {
+  color: #666;
+}
+
 .profile-editor {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 20px;
   min-height: 0;
   overflow: auto;
   padding: 4px 2px 8px;
+}
+
+/* The steps get what is left of the page, the output of the try run below them. */
+.page-steps .try-output-section {
+  flex: 1;
+  min-height: 160px;
+}
+
+.dialog .try-output {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 8px;
+  overflow: auto;
+  border: 1px solid #3c3c3c;
+  background: #1a1a1a;
+  font: 12px Consolas, monospace;
+  color: #ccc;
+  white-space: pre-wrap;
+}
+
+.page-steps .steps-section {
+  flex: 1;
+  min-height: 220px;
+}
+
+.page-steps .steps-section .steps-editor {
+  flex: 1;
+  height: auto;
+  min-height: 200px;
 }
 
 .profile-section {
@@ -1005,6 +1086,74 @@ main {
 }
 
 .profile-editor .notes li {
+  margin-bottom: 3px;
+}
+
+/* Options Claude asked about after a try run: new ones green, changed ones yellow. */
+.run-option.asked {
+  margin: 0 -8px;
+  padding: 6px 8px 6px 6px;
+  border-left: 3px solid #cca700;
+  border-radius: 3px;
+  background: rgba(204, 167, 0, 0.1);
+}
+
+.run-option.asked.new {
+  border-left-color: #89d185;
+  background: rgba(137, 209, 133, 0.1);
+}
+
+.asked-badge {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #cca700;
+  color: #1e1e1e;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
+.run-option.asked.new .asked-badge {
+  background: #89d185;
+}
+
+.feedback-section {
+  padding: 10px 12px;
+  border: 1px solid #7a3b3b;
+  border-radius: 4px;
+  background: rgba(244, 135, 113, 0.06);
+}
+
+.feedback-section .section-title {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.feedback-outcome {
+  color: #f48771;
+}
+
+.feedback-summary {
+  color: #bbb;
+}
+
+.feedback-summary:empty {
+  display: none;
+}
+
+.feedback-section .issues {
+  margin: 0;
+  padding-left: 18px;
+  color: #ccc;
+}
+
+.feedback-section .issues:empty {
+  display: none;
+}
+
+.feedback-section .issues li {
   margin-bottom: 3px;
 }
 
@@ -1494,32 +1643,61 @@ body.resizing-y * {
   font-style: normal;
 }
 
-/* Canvas: the run and its views (Alt+5), in place of the tabs and the editor. */
-#canvas {
+/* Tabs that are not files (the canvas, a view): in place of the editor, each kept in #pages and only shown when active. */
+#pages {
   display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+#editor-area.page-open #pages {
+  display: flex;
+}
+
+#editor-area.page-open #editor {
+  display: none;
+}
+
+#pages > * {
+  display: none !important;
+}
+
+#pages > .shown {
+  display: flex !important;
+}
+
+/* Canvas: the run and its views (Alt+5). */
+#canvas {
   flex: 1;
   flex-direction: column;
   min-height: 0;
   background: #1a1a1a;
 }
 
-#editor-area.canvas-open #canvas {
-  display: flex;
-}
-
-#editor-area.canvas-open #tabs,
-#editor-area.canvas-open #editor {
-  display: none;
-}
-
 #toolbar button.canvas-toggle {
   padding: 3px 10px;
 }
 
-body:has(#editor-area.canvas-open) #canvas-toggle {
+body.canvas-shown #canvas-toggle {
   background: #2f5f8a;
   border-color: #4a7fae;
   color: #fff;
+}
+
+/* A view in a tab of its own. */
+.view-page {
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: #1e1e1e;
+}
+
+.view-page-holder {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
 }
 
 .canvas-bar {

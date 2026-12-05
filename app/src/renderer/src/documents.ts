@@ -3,12 +3,13 @@ import { rpc } from './rpc'
 import { refreshColors } from './commands/semanticColors'
 import { refreshFile, scheduleSolutionRefresh } from './ui/problems'
 import { markActive } from './ui/sidebar'
-import { activeTab, addTab, closeTab, dirtyPaths, isOpen, markSaved, showTab } from './ui/tabs'
+import { activePage, activeTab, addTab, closeAllTabs, closeTab, dirtyPaths, isOpen, markSaved, showPage, showTab, type Page } from './ui/tabs'
 import { setStatus } from './ui/status'
 
 // The open files: which one is active, and keeping the server's copy of the text in sync with the editor.
 
 let activePath: string | null = null
+let lastFilePath: string | null = null
 let onOpened: () => void = () => {}
 
 export function initDocuments(handlers: { onOpened: () => void }) {
@@ -22,7 +23,8 @@ export function currentPath() {
 // Where to put the cursor: an offset from Roslyn, or a line and column from compiler output (both 1-based).
 export type Location = number | { line: number; column: number }
 
-export async function openDocument(path: string, at?: Location) {
+// preview: see showTab.
+export async function openDocument(path: string, at?: Location, preview?: boolean) {
   const existing = monaco.editor.getModel(monaco.Uri.file(path))
   const model = existing ?? getOrCreateModel(path, await rpc('getDocumentText', { path }))
   if (editor.getModel() !== model) await flushSync()
@@ -32,8 +34,9 @@ export async function openDocument(path: string, at?: Location) {
   const colored = refreshColors(path)
   if (!existing) await Promise.race([colored, new Promise((resolve) => setTimeout(resolve, 150))])
 
-  showTab(path, model)
+  showTab(path, model, preview)
   activePath = path
+  lastFilePath = path
   markActive(path)
   refreshFile(path)
   onOpened()
@@ -46,6 +49,30 @@ export async function openDocument(path: string, at?: Location) {
   editor.focus()
 }
 
+// A tab that is not a file, like the canvas or a view. No file is active while it shows.
+export async function openPage(id: string, create: () => Page) {
+  await flushSync()
+  showPage(id, create)
+  activePath = null
+  markActive(null)
+  onOpened()
+}
+
+// For another workspace: the tabs close and the models of the old one go, so nothing of it is left.
+export function closeAll() {
+  window.clearTimeout(syncTimer)
+  syncPending = false
+  closeAllTabs()
+  for (const model of monaco.editor.getModels()) model.dispose()
+  activePath = null
+  lastFilePath = null
+}
+
+// The file you were in before a page, for going back to the code.
+export function lastFile() {
+  return lastFilePath
+}
+
 // Opens a file as a tab without leaving the one you are in.
 export async function openInBackground(path: string) {
   const model = monaco.editor.getModel(monaco.Uri.file(path)) ?? getOrCreateModel(path, await rpc('getDocumentText', { path }))
@@ -53,13 +80,15 @@ export async function openInBackground(path: string) {
   onOpened()
 }
 
-export function tabClosed() {
-  activePath = activeTab()
+export function tabClosed(path: string) {
+  if (path === lastFilePath) lastFilePath = null
+  activePath = activePage() ? null : activeTab()
   onOpened()
 }
 
 export function closeActive() {
-  if (activePath) closeTab(activePath)
+  const tab = activeTab()
+  if (tab) closeTab(tab)
 }
 
 export async function saveActive() {

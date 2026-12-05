@@ -31,7 +31,7 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 
 ### App
 
-`app/src/renderer/src/main.ts` koppelt de modules aan elkaar. `canvas/` is het canvas met de views: `router.ts` maakt van wat de programma's melden de events van de view API, `viewFrame.ts` draait een view in een iframe met die API erin, `canvas.ts` is de kaart zelf. `documents.ts` houdt bij welke file actief is en synct tekst naar de server, `workspace.ts` opent een solution, `commands/` heeft de keybindings en code actions, en `ui/` de losse onderdelen zoals tabs, explorer en dialogs.
+`app/src/renderer/src/main.ts` koppelt de modules aan elkaar. `canvas/` is het canvas met de views: `router.ts` maakt van wat de programma's melden de events van de view API, `viewFrame.ts` draait een view in een iframe met die API erin, `canvas.ts` is de kaart zelf en `viewPage.ts` één view in een eigen tab. Tabs die geen file zijn (canvas, view) staan in `pages.ts`. `documents.ts` houdt bij welke file actief is en synct tekst naar de server, `workspace.ts` opent een solution, `commands/` heeft de keybindings en code actions, en `ui/` de losse onderdelen zoals tabs, explorer en dialogs.
 
 ## Draaien
 
@@ -41,7 +41,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` bouwt eerst de server. Open een map met een `.slnx`, `.sln` of `.csproj`, bijvoorbeeld `sample/`.
+`npm run dev` bouwt eerst de server. Open via "Open project..." in het menu een `.slnx`, `.sln` of `.csproj`, bijvoorbeeld uit `sample/`.
 
 ## Tests
 
@@ -53,13 +53,17 @@ De tests draaien op een solution in memory (geen MSBuild, geen Claude) en dekken
 
 ## Run profiles
 
-Naast losse projecten kun je run profiles maken via "New profile..." onderin de run-dropdown; het potloodje naast een profile bewerkt het. Een profile staat in `.ide/run-profiles.json` naast de solution en is bedoeld om te committen. Je kiest de projecten, "Analyze project" leest de solution door met alleen read tools en geeft de keuzes die hij vond (environment, launch profiles, docker services, migrations, env file, ...) met een voorstel ingevuld. Daarna schrijft "Configure steps" de stappen op basis van je keuzes. Command-stappen moeten slagen voordat de volgende start, project-stappen blijven draaien. Secrets horen in de env file, niet in het profile.
+Naast losse projecten kun je run profiles maken via "New profile..." onderin de run-dropdown; het potloodje naast een profile bewerkt het. Een profile staat in `.ide/run-profiles.json` naast de solution en is bedoeld om te committen. Je kiest de projecten, "Analyze project" leest de solution door met alleen read tools en geeft de keuzes die hij vond (environment, launch profiles, docker services, migrations, env file, ...) met een voorstel ingevuld. Daarna schrijft "Configure steps" de stappen op basis van je keuzes en ga je naar de tweede pagina van de dialog, met de steps en de try run. Komt een try run niet op of vraagt Claude iets, dan gaat de dialog vanzelf terug naar de options, met kort waarom. Command-stappen moeten slagen voordat de volgende start, project-stappen blijven draaien. Secrets horen in de env file, niet in het profile.
+
+Elk project in een profile heeft een `ready`: een regex voor de regel die het print als het draait ("Now listening on" voor een API). Kan Claude die niet uit de code halen, dan vraagt hij het bij de options. "Try run" draait het profile zoals het in de dialog staat één keer, tot alle projecten ready zijn, een stap faalt of een project stopt, of na drie minuten, en stopt dan alles. Claude kijkt naar de output: komt het niet op, dan staan de issues bovenaan de options en zijn zijn vragen gemarkeerde options; daarna weer Configure steps, dat meeneemt wat de run liet zien. Een nieuw profile kan pas opgeslagen worden als de steps zoals ze er staan een keer zijn opgekomen; tot die tijd staat Try run op de plek van Save. Bij een bestaand profile staan ze naast elkaar.
 
 ## Canvas en views
 
-Alt+5 (of Canvas in de toolbar) toont de run als één groot canvas: de projecten als blokken, ingedeeld naar wie wie gebruikt, met lijnen die oplichten als een aanroep van het ene project in het andere gaat. Een projectblok telt wat zijn proces doet (calls, logs, warnings, exceptions, HTTP).
+Alt+5 (of Canvas in de toolbar) opent een tab met de run als één groot canvas: de projecten als blokken, ingedeeld naar wie wie gebruikt, met lijnen die oplichten als een aanroep van het ene project in het andere gaat. Een projectblok telt wat zijn proces doet (calls, logs, warnings, exceptions, HTTP).
 
 Op een class geeft Alt+Enter "Create view...": Claude leest de class en wat hij raakt (alleen lezen) en maakt één keer een view, een HTML-pagina die laat zien wat juist deze class doet terwijl het programma draait. Die staat in het blok van de class op het canvas. Uitgezoomd toont hij een overzicht, ingezoomd het detail. Een view verandert nooit code.
+
+In de explorer heeft een `.cs` file in het context menu "Open view" en "Create view", met een submenu per class in die file. Open view zet de view los in een eigen tab, op de volle grootte; een nieuwe view opent daar ook in.
 
 Een view krijgt alleen de API uit `app/src/shared/view-api.d.ts`: run, output, logs, exceptions, HTTP en `trace`, een breakpoint dat niet stopt (enter en exit van een method met argumenten, resultaat of exception). Wat een view volgt wordt vastgelegd als hij laadt, in `.ide/views/<Type>.json` naast `<Type>.html`; die zijn bedoeld om te committen.
 

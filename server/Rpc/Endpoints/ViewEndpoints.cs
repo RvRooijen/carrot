@@ -3,6 +3,8 @@ using Ide.Server.Probes;
 using Ide.Server.Views;
 using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Ide.Server.Rpc.Endpoints;
 
@@ -11,6 +13,9 @@ public record SaveViewManifestRequest(string Type, IReadOnlyList<ViewTrace> Trac
 public record RevealRequest(string Type, string? Member, string? Find);
 public record RevealResult(string? Path, int Offset);
 public record PrepareRunRequest(string ProjectPath);
+public record FileClassesRequest(string Path);
+// Offset is the class name in the file, where Create view puts the cursor.
+public record FileClass(string Type, string Name, int Offset, bool HasView);
 
 // The views on the canvas, and getting a run ready for them.
 public sealed class ViewEndpoints(WorkspaceState workspace, SymbolLocator locator, ViewStore store, ViewMaker maker, RunPreparer preparer) : IRpcEndpoint
@@ -18,6 +23,26 @@ public sealed class ViewEndpoints(WorkspaceState workspace, SymbolLocator locato
     public Task<IReadOnlyList<ViewInfo>> GetViews(object? request = null) => store.ListAsync(CancellationToken.None);
 
     public bool HasViews(object? request = null) => store.Any();
+
+    // The classes declared in a file, for Open view and Create view in the explorer.
+    public async Task<IReadOnlyList<FileClass>> GetFileClasses(FileClassesRequest request)
+    {
+        if (workspace.TryGetDocument(request.Path) is not { } document
+            || await document.GetSyntaxRootAsync() is not { } root
+            || await document.GetSemanticModelAsync() is not { } model)
+            return [];
+
+        return root.DescendantNodes()
+            .OfType<ClassDeclarationSyntax>()
+            .Select(declaration => (declaration, symbol: model.GetDeclaredSymbol(declaration)))
+            .Where(c => c.symbol != null)
+            .Select(c =>
+            {
+                var type = Symbols.Metadata(c.symbol!);
+                return new FileClass(type, c.symbol!.Name, c.declaration.Identifier.SpanStart, store.Exists(type));
+            })
+            .ToList();
+    }
 
     // Create view on the class under the cursor (or the class the cursor is in).
     public async Task<ViewResult> CreateView(PositionRequest request)

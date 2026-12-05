@@ -325,9 +325,12 @@ export interface ServerApi {
   discoverRunOptions(req: { solutionPath: string; projects: string[] }): RunOptionsDiscovery
   // options is the JSON of the RunOption list with the chosen values.
   proposeRunProfile(req: { solutionPath: string; name: string; projects: string[]; options: string; sessionId: string | null }): RunProfileProposal
+  // After a try run: what went wrong, what Claude would change and what it needs to know for that.
+  reviewTryRun(req: { solutionPath: string; name: string; projects: string[]; options: string; profile: string; result: string; sessionId: string | null }): RunProfileReview
   cancelRunProfileCall(req: Record<string, never>): void
   getViews(req: Record<string, never>): ViewInfo[]
   hasViews(req: Record<string, never>): boolean
+  getFileClasses(req: { path: string }): FileClass[]
   // Claude makes a view of the class at (or around) the offset; it runs in the background.
   createView(req: { path: string; offset: number }): ViewResult
   // Claude updates a view whose class changed.
@@ -354,6 +357,13 @@ export interface ViewInfo {
   recorded: boolean
   traces: string[]
   missing: string[]
+}
+
+export interface FileClass {
+  type: string
+  name: string
+  offset: number
+  hasView: boolean
 }
 
 export interface ViewResult {
@@ -457,7 +467,33 @@ export type RunStep =
       environment?: string
       env?: Record<string, string>
       args?: string[]
+      // A regex for the line it prints once it is up, like "Now listening on". A try run waits for it.
+      ready?: string
     }
+
+// One run of a profile from its dialog, to see if it comes up.
+export interface TryRunResult {
+  outcome: 'ready' | 'failed' | 'exited' | 'timeout'
+  steps: TryRunStep[]
+  // Without colors; the middle left out when it is long.
+  output: string
+}
+
+export interface TryRunStep {
+  name: string
+  kind: 'command' | 'project'
+  state: 'not started' | 'started' | 'ready' | 'done' | 'failed' | 'exited'
+  ready: string | null
+  exitCode?: number | null
+}
+
+export interface RunProfileReview {
+  success: boolean
+  message: string | null
+  // JSON with ok, summary, issues and questions (RunOption list).
+  review: string | null
+  sessionId: string | null
+}
 
 export interface RunOptionsDiscovery {
   success: boolean
@@ -474,11 +510,13 @@ export interface RunProfileProposal {
   message: string | null
   // JSON with envFile, env, steps and notes.
   profile: string | null
+  // For a try run after it: Claude goes on with what it read and wrote.
+  sessionId: string | null
 }
 
 export interface IdeBridge {
   rpc<M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>>
-  openFolder(): Promise<string | null>
+  openProject(): Promise<string | null>
   getLastWorkspace(): Promise<string | null>
   setLastWorkspace(path: string): Promise<void>
   showInFolder(path: string): Promise<void>
@@ -490,6 +528,8 @@ export interface IdeBridge {
   readProfiles(solutionPath: string): Promise<RunProfilesFile>
   writeProfiles(solutionPath: string, profiles: RunProfilesFile): Promise<void>
   runProfile(solutionPath: string, name: string): Promise<void>
+  // The profile as the dialog has it, not as saved.
+  tryRunProfile(solutionPath: string, profile: RunProfile): Promise<TryRunResult>
   onProcessOutput(listener: (kind: ProcessKind, text: string) => void): void
   // code is null when the process was killed.
   onProcessExit(listener: (kind: ProcessKind, code: number | null) => void): void

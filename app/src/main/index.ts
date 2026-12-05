@@ -1,11 +1,11 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import { dirname } from 'node:path'
-import { build, run, runProfile, setViewHooks, stop, stopAll } from './processes'
+import { build, run, runProfile, setViewHooks, stop, stopAll, tryRunProfile } from './processes'
 import { readProfiles, writeProfiles } from './runProfiles'
 import { startServer, type Server } from './server'
 import { readSettings, updateSettings } from './settings'
-import type { RunPreparation } from '../shared/protocol'
+import type { RunPreparation, RunProfile } from '../shared/protocol'
 
 let server: Server
 let mainWindow: BrowserWindow | null = null
@@ -89,8 +89,11 @@ app.whenReady().then(() => {
     prepare: (projectPath) => server.request('prepareRun', { projectPath }) as Promise<RunPreparation>
   })
 
-  ipcMain.handle('openFolder', async () => {
-    const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
+  ipcMain.handle('openProject', async () => {
+    const result = await dialog.showOpenDialog({
+      properties: ['openFile'],
+      filters: [{ name: 'Solution or project', extensions: ['slnx', 'sln', 'csproj'] }]
+    })
     return result.canceled ? null : result.filePaths[0]
   })
 
@@ -112,6 +115,7 @@ app.whenReady().then(() => {
     if (!profile) throw new Error(`No run profile named ${name}`)
     runProfile(event.sender, dirname(solutionPath), profile)
   })
+  ipcMain.handle('tryRunProfile', (event, solutionPath: string, profile: RunProfile) => tryRunProfile(event.sender, dirname(solutionPath), profile))
 
   createWindow()
 })

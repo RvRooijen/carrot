@@ -1,5 +1,6 @@
 import { initBuildRun } from './commands/buildRun'
-import { initCanvas, toggleCanvas } from './canvas/canvas'
+import { initCanvas } from './canvas/canvas'
+import { initRouter } from './canvas/router'
 import { showExplorerMenu } from './commands/explorerMenu'
 import { registerCompletion, registerSignatureHelp } from './commands/completion'
 import { initHistory } from './commands/history'
@@ -16,16 +17,18 @@ import { initMainMenu } from './ui/mainMenu'
 import { endProgress, reportProgress } from './ui/progress'
 import { initSplitters } from './ui/splitters'
 import { dirtyPaths, initTabs } from './ui/tabs'
-import { openFolder, openLastWorkspace, saveTabs } from './workspace'
+import { openLastWorkspace, openProject, saveTabs } from './workspace'
+import { isPage, openPageById, toggleCanvas } from './pages'
 import './symbolStatus'
 
 // Entry point: connects the modules to each other, nothing else.
 
 initDocuments({ onOpened: saveTabs })
-initSidebar({ onOpen: (path) => openDocument(path), onContextMenu: showExplorerMenu })
-initTabs({ onActivate: (path) => openDocument(path), onClose: tabClosed, onReorder: saveTabs })
+initSidebar({ onOpen: (path, preview) => openDocument(path, undefined, preview), onContextMenu: showExplorerMenu })
+initTabs({ onActivate: (path) => (isPage(path) ? openPageById(path) : openDocument(path)), onClose: tabClosed, onReorder: saveTabs })
 initProblems((path, offset) => openDocument(path, offset))
 initBuildRun()
+initRouter()
 initCanvas()
 document.getElementById('canvas-toggle')!.onclick = () => toggleCanvas()
 registerKeybindings()
@@ -40,7 +43,7 @@ registerNavigation()
 interceptCtrlClick()
 
 window.ide.onServerProgress((p) => (p.done ? endProgress(p.id) : reportProgress(p.id, p.label, p.fraction)))
-initMainMenu([{ label: 'Open folder...', run: openFolder }])
+initMainMenu([{ label: 'Open project...', run: openProject }])
 initSplitters()
 window.ide.onCloseRequested(dirtyPaths, saveAll)
 openLastWorkspace()

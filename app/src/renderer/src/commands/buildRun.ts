@@ -27,6 +27,8 @@ const outputs: Record<ProcessKind, OutputView> = {
   run: new OutputView(page('run').querySelector('.output')!, navigate)
 }
 const active = new Set<ProcessKind>()
+// The profile dialog shows the output of its try run too.
+const runListeners = new Set<(text: string) => void>()
 
 let workspace: WorkspaceInfo | null = null
 let profiles: RunProfilesFile = { profiles: [] }
@@ -34,7 +36,10 @@ let profiles: RunProfilesFile = { profiles: [] }
 export function initBuildRun() {
   runButton.onclick = () => (active.has('run') ? stop() : run())
 
-  window.ide.onProcessOutput((kind, text) => outputs[kind].append(text))
+  window.ide.onProcessOutput((kind, text) => {
+    outputs[kind].append(text)
+    if (kind === 'run') for (const listener of runListeners) listener(text)
+  })
   window.ide.onProcessExit((kind, code) => {
     if (kind === 'build' && buildProgress) endProgress(buildProgress)
     outputs[kind].flush()
@@ -118,7 +123,12 @@ async function editProfile(name: string | null) {
     workspace,
     profile,
     isNew: !existing,
-    otherNames: profiles.profiles.filter((p) => p !== existing).map((p) => p.name)
+    otherNames: profiles.profiles.filter((p) => p !== existing).map((p) => p.name),
+    tryRun,
+    onRunOutput: (listener) => {
+      runListeners.add(listener)
+      return () => runListeners.delete(listener)
+    }
   })
   if (!result) return
 
@@ -132,6 +142,14 @@ async function editProfile(name: string | null) {
   const selected = result.action === 'save' ? `profile:${result.profile.name}` : picker.value
   renderConfigs(selected)
   picker.select(picker.value)
+}
+
+// From the profile dialog: the profile as it is there, once, with the output in the run panel.
+async function tryRun(profile: RunProfile) {
+  await saveAll()
+  begin('run')
+  setStatus(`Trying ${profile.name}...`)
+  return window.ide.tryRunProfile(workspace!.path, profile)
 }
 
 function newProfileName() {

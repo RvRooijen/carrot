@@ -17,7 +17,8 @@ interface TreeNode extends ExplorerNode {
 }
 
 export interface SidebarEvents {
-  onOpen: (path: string) => void
+  // preview: a single click, which opens it in the preview tab; a double click keeps it.
+  onOpen: (path: string, preview: boolean) => void
   onContextMenu: (node: ExplorerNode, x: number, y: number) => void
 }
 
@@ -57,8 +58,12 @@ export function renderSidebar(workspace: WorkspaceInfo) {
   render()
 }
 
-export function markActive(path: string) {
+export function markActive(path: string | null) {
   activePath = path
+  if (path === null) {
+    for (const row of rows.values()) row.classList.remove('active')
+    return
+  }
 
   // Open the folders above it, so a file opened from search shows up in the tree.
   let changed = false
@@ -151,7 +156,8 @@ function renderNode(node: TreeNode, depth: number, into: DocumentFragment) {
   label.textContent = node.name
 
   row.append(chevron, icon, label)
-  row.onclick = () => (node.kind === 'file' ? events.onOpen(node.path) : expandable && toggle(node.id))
+  row.onclick = () => (node.kind === 'file' ? events.onOpen(node.path, true) : expandable && toggle(node.id))
+  if (node.kind === 'file') row.ondblclick = () => events.onOpen(node.path, false)
   row.oncontextmenu = (e) => {
     e.preventDefault()
     events.onContextMenu({ kind: node.kind, name: node.name, path: node.path }, e.clientX, e.clientY)

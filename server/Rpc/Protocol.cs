@@ -58,7 +58,12 @@ public record RunOptionsDiscovery(bool Success, string? Message, string? Summary
 // Options is JSON: the discovered options with the values the person chose.
 public record ProposeRunProfileRequest(string SolutionPath, string Name, IReadOnlyList<string> Projects, string Options, string? SessionId);
 // Profile is the JSON with envFile, env, steps and notes, as Claude wrote it.
-public record RunProfileProposal(bool Success, string? Message, string? Profile);
+public record RunProfileProposal(bool Success, string? Message, string? Profile, string? SessionId = null);
+
+// Profile is the JSON with envFile, env and steps that was tried; Result the JSON of how the try run went.
+public record ReviewTryRunRequest(string SolutionPath, string Name, IReadOnlyList<string> Projects, string Options, string Profile, string Result, string? SessionId);
+// Review is JSON: ok, summary, issues and questions.
+public record RunProfileReview(bool Success, string? Message, string? Review, string? SessionId);
 
 // Message says why there is nowhere to go, like a symbol from a library without source.
 // Line and Column (1-based) are set instead of Offset for source fetched through SourceLink, which is ReadOnly.

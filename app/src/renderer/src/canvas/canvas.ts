@@ -1,16 +1,15 @@
-import { openDocument } from '../documents'
-import { editor } from '../editor'
 import { rpc } from '../rpc'
-import { setStatus } from '../ui/status'
+import type { Page } from '../ui/tabs'
 import type { ViewInfo, ViewManifest, WorkspaceInfo } from '../../../shared/protocol'
-import { initRouter, keptEvents, methodsOfRun, onEvents, onRunState, type RunState, type ViewEvent } from './router'
+import { keptEvents, onEvents, onRunState, type RunState, type ViewEvent } from './router'
 import { ViewFrame, type Zoom } from './viewFrame'
+import { deleteView, onViewsChanged, reveal, saveManifest, updateView, viewNotes } from './views'
 
 // The run as one big canvas: the projects of the solution as blocks, laid out by their references, with lines
 // between them that light up when a call goes from one into the other. A project block counts what its process
 // does (calls, logs, exceptions, HTTP); the classes that have a view show that view inside it. Zoomed out a view
 // is in "overview" (a glance), zoomed in "detail". Where blocks are and how it is zoomed is personal: kept in
-// this machine's storage, not in the repo.
+// this machine's storage, not in the repo. It is a tab; its blocks stay loaded while the tab is open.
 
 const ClassWidth = 560
 const ClassHeight = 380
@@ -91,13 +90,42 @@ let visible = false
 let stale = true
 
 export function initCanvas() {
-  // In the place of the tabs and the editor, above the bottom panel.
-  document.getElementById('panel-splitter')!.before(root)
-  initRouter()
   onEvents(deliver)
   onRunState(showRun)
+  onViewsChanged(() => {
+    stale = true
+    if (visible) void refresh()
+  })
   root.querySelector<HTMLButtonElement>('.canvas-fit')!.onclick = () => fit()
   initPanZoom()
+}
+
+export function canvasPage(): Page {
+  return {
+    title: 'Canvas',
+    tooltip: 'The run and its views (Alt+5)',
+    element: root,
+    onShow: () => {
+      visible = true
+      document.body.classList.add('canvas-shown')
+      if (stale) void refresh()
+      else applyCamera()
+    },
+    onHide: () => {
+      visible = false
+      document.body.classList.remove('canvas-shown')
+    },
+    // Closed, the views go; opened again, they load fresh.
+    onClose: () => {
+      visible = false
+      document.body.classList.remove('canvas-shown')
+      for (const block of classes.values()) block.frame.dispose()
+      for (const block of projects.values()) block.element.remove()
+      projects = new Map()
+      classes = new Map()
+      stale = true
+    }
+  }
 }
 
 export function setCanvasWorkspace(info: WorkspaceInfo) {
@@ -106,36 +134,6 @@ export function setCanvasWorkspace(info: WorkspaceInfo) {
   camera = saved.camera ?? camera
   stale = true
   if (visible) void refresh()
-}
-
-// Something changed views on disk (made, updated, renamed along with code): read them again when shown.
-export function viewsChanged() {
-  stale = true
-  if (visible) void refresh()
-}
-
-export function isCanvasVisible() {
-  return visible
-}
-
-export async function toggleCanvas() {
-  if (visible) hideCanvas()
-  else await showCanvas()
-}
-
-export async function showCanvas(focusType?: string) {
-  visible = true
-  document.getElementById('editor-area')!.classList.add('canvas-open')
-  if (stale) await refresh()
-  if (focusType && classes.has(focusType)) focus(classes.get(focusType)!)
-  else applyCamera()
-}
-
-export function hideCanvas() {
-  visible = false
-  document.getElementById('editor-area')!.classList.remove('canvas-open')
-  editor.layout()
-  editor.focus()
 }
 
 async function refresh() {
@@ -296,10 +294,10 @@ function classBlock(view: ViewInfo, project: ProjectBlock, x: number, y: number)
     actions.append(b)
     return b
   }
-  if (view.missing.length) button('Update view', 'The class changed since this view was made: let Claude update it', () => updateView(block))
+  if (view.missing.length) button('Update view', 'The class changed since this view was made: let Claude update it', () => updateView(block.view))
   button('Code', `Go to ${view.type}`, () => reveal(view.type, null, null))
   button('Reload', 'Load the view again', () => load(block))
-  button('✕', 'Delete this view', () => deleteView(block))
+  button('✕', 'Delete this view', () => deleteView(block.view))
   header.ondblclick = () => focus(block)
   holder.onclick = () => {
     if (block.zoom === 'overview') focus(block)
@@ -556,52 +554,14 @@ async function recorded(block: ClassBlock, manifest: ViewManifest) {
   block.manifest = manifest
   block.frame.deliver(keptEvents())
   try {
-    const info = await rpc('saveViewManifest', manifest)
-    block.view = { ...block.view, missing: info.missing, recorded: true }
+    block.view = await saveManifest(block.view, manifest)
   } catch (error) {
     noteLabel.textContent = `${block.view.name}: ${String(error)}`
   }
   showNote(block)
 }
 
-// Methods the view traces that this run does not: they are rewritten from the next run on.
 function showNote(block: ClassBlock) {
-  const notes: string[] = []
-  if (block.view.missing.length) notes.push(`outdated: ${block.view.missing.length} gone from the code`)
-  const run = methodsOfRun()
-  if (block.manifest && run.length) {
-    const untraced = block.manifest.traces.filter(
-      (t) => !run.some((m) => m.emit && m.member === t.member && m.type.replace(/\+/g, '.') === t.type.replace(/\+/g, '.'))
-    )
-    if (untraced.length) notes.push(`run again to trace ${untraced.length} method${untraced.length === 1 ? '' : 's'}`)
-  }
-  block.note.textContent = notes.join(' · ')
+  block.note.textContent = viewNotes(block.view, block.manifest)
   block.note.title = block.view.missing.join('\n')
-}
-
-async function reveal(type: string, member: string | null | undefined, find: string | null | undefined) {
-  const place = await rpc('reveal', { type, member: member ?? null, find: find ?? null })
-  if (!place.path) {
-    setStatus(`${type}${member ? `.${member}` : ''} is not in the code`)
-    return
-  }
-  hideCanvas()
-  await openDocument(place.path, place.offset)
-}
-
-async function updateView(block: ClassBlock) {
-  setStatus(`Updating the view of ${block.view.name}...`)
-  const result = await rpc('updateView', { type: block.view.type })
-  setStatus(result.success ? `View of ${block.view.name} updated` : (result.message ?? 'Update failed'))
-  if (result.success) {
-    stale = true
-    await refresh()
-  }
-}
-
-async function deleteView(block: ClassBlock) {
-  if (!confirm(`Delete the view of ${block.view.name}?`)) return
-  await rpc('deleteView', { type: block.view.type })
-  stale = true
-  await refresh()
 }

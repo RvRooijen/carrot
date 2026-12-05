@@ -18,6 +18,7 @@ export const icons = {
   json: text('{}', '#d6b656', 9),
   markdown: text('M↓', '#5c9fd6'),
   xml: text('&lt;&gt;', '#e0884a', 8),
+  view: `<svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="#5c9fd6" stroke-width="1.3"/><path d="M4 10.5l2.5-3 2 2 3.5-4" fill="none" stroke="#5c9fd6" stroke-width="1.3" stroke-linejoin="round"/></svg>`,
   file: `<svg viewBox="0 0 16 16"><path d="M3.5 1.5h6l3 3v10h-9z" fill="none" stroke="#9aa4ad" stroke-width="1.2"/></svg>`
 }
 
