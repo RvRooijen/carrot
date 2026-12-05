@@ -56,7 +56,7 @@ export function registerTemplateTab() {
     id: 'ide.expandTemplate',
     label: 'Expand live template',
     keybindings: [monaco.KeyCode.Tab],
-    precondition: 'editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode && !editorHasSelection',
+    precondition: 'editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode && !editorHasSelection && !ideLinkedRename',
     run: async () => {
       const model = editor.getModel()
       const position = editor.getPosition()

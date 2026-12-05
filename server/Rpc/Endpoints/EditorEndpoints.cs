@@ -31,7 +31,7 @@ public sealed class EditorEndpoints(
 
     public async Task<IReadOnlyList<ActionInfo>> GetActions(PositionRequest request)
     {
-        if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (_, symbol, _))
+        if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (found, symbol, _))
         {
             // Nothing bound here: maybe a dependency that is used before it exists.
             var document = workspace.TryGetDocument(request.Path);
@@ -39,7 +39,12 @@ public sealed class EditorEndpoints(
             return target == null ? [] : [new ActionInfo("create-dependency", $"Create dependency {target.SuggestedInterface}...")];
         }
 
-        return actions.Where(a => a.AppliesTo(symbol)).Select(a => new ActionInfo(a.Id, a.Title)).ToList();
+        var list = actions.Where(a => a.AppliesTo(symbol)).Select(a => new ActionInfo(a.Id, a.Title)).ToList();
+        if (MoveToFile.Target(found, symbol) is { } newFile)
+            list.Insert(0, new ActionInfo("move-to-file", $"Move to {Path.GetFileName(newFile)}"));
+        if (symbol is INamedTypeSymbol type && await Integration.IsUnusedAsync(found.Project.Solution, type, CancellationToken.None))
+            list.Insert(0, new ActionInfo("propose-integration", "Propose integration..."));
+        return list;
     }
 
     public async Task<ActionResult> RunAction(RunActionRequest request)

@@ -12,6 +12,8 @@ public sealed record ClaudeCall(string SystemPrompt, string Prompt, string Worki
     // Keep the session so a later call can resume it with what it already read.
     public bool KeepSession { get; init; }
     public string? Resume { get; init; }
+    // What it is doing right now (reading a file, searching, a line of its thinking), while it works.
+    public Action<string>? OnActivity { get; init; }
 }
 
 public sealed record ClaudeReply(string Text, string? SessionId);
@@ -47,12 +49,14 @@ public sealed class ClaudeCli(ClaudeOptions options)
             {
                 "-p",
                 "--system-prompt-file", systemPromptFile,
-                "--output-format", "json",
+                "--output-format", call.OnActivity == null ? "json" : "stream-json",
                 "--model", options.Model,
                 "--effort", options.Effort,
                 "--disable-slash-commands",
                 "--strict-mcp-config",
             };
+            if (call.OnActivity != null)
+                args.Add("--verbose");
             if (!call.KeepSession && call.Resume == null)
                 args.Add("--no-session-persistence");
             if (call.Resume != null)
@@ -92,8 +96,17 @@ public sealed class ClaudeCli(ClaudeOptions options)
             await process.StandardInput.WriteAsync(call.Prompt);
             process.StandardInput.Close();
 
-            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
             var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            if (call.OnActivity != null)
+            {
+                var streamed = await ReadStreamAsync(process.StandardOutput, call.OnActivity, timeout.Token);
+                await process.WaitForExitAsync(timeout.Token);
+                if (streamed == null)
+                    throw new InvalidOperationException($"claude exited with {process.ExitCode}: {(await stderr).Trim()}");
+                return streamed;
+            }
+
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
 
             var output = await stdout;
@@ -113,5 +126,77 @@ public sealed class ClaudeCli(ClaudeOptions options)
         {
             File.Delete(systemPromptFile);
         }
+    }
+
+    // stream-json: one event per line. The reply is all text after the last tool call; a long reply comes in
+    // several messages (it continues where the output limit cut it off), and `result` holds only the last one.
+    static async Task<ClaudeReply?> ReadStreamAsync(StreamReader output, Action<string> onActivity, CancellationToken cancellationToken)
+    {
+        var reply = new StringBuilder();
+        string? sessionId = null;
+        while (await output.ReadLineAsync(cancellationToken) is { } line)
+        {
+            if (line.Length == 0 || line[0] != '{')
+                continue;
+            using var json = JsonDocument.Parse(line);
+            var root = json.RootElement;
+            var type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
+            if (root.TryGetProperty("session_id", out var session))
+                sessionId = session.GetString();
+
+            if (type == "result")
+            {
+                var result = root.TryGetProperty("result", out var r) ? r.GetString() ?? "" : "";
+                if (root.TryGetProperty("is_error", out var isError) && isError.GetBoolean())
+                    throw new InvalidOperationException($"claude: {result}");
+                return new ClaudeReply(reply.Length > 0 ? reply.ToString() : result, sessionId);
+            }
+            if (type != "assistant" || !root.TryGetProperty("message", out var message) || !message.TryGetProperty("content", out var content))
+                continue;
+
+            foreach (var block in content.EnumerateArray())
+            {
+                switch (block.GetProperty("type").GetString())
+                {
+                    case "tool_use":
+                        reply.Clear();
+                        onActivity(DescribeTool(block));
+                        break;
+                    case "text":
+                        var text = block.GetProperty("text").GetString() ?? "";
+                        reply.Append(text);
+                        onActivity(DescribeText(text));
+                        break;
+                    case "thinking" when block.TryGetProperty("thinking", out var thinking) && FirstLine(thinking.GetString()) is { } thought:
+                        onActivity(thought);
+                        break;
+                }
+            }
+        }
+        return null;
+    }
+
+    static string DescribeTool(JsonElement block)
+    {
+        var input = block.TryGetProperty("input", out var i) ? i : default;
+        string? Get(string name) => input.ValueKind == JsonValueKind.Object && input.TryGetProperty(name, out var v) ? v.GetString() : null;
+        return block.GetProperty("name").GetString() switch
+        {
+            "Read" => $"Reading {Path.GetFileName(Get("file_path"))}",
+            "Grep" => $"Searching for {Get("pattern")}",
+            "Glob" => $"Looking for {Get("pattern")}",
+            var name => name ?? "",
+        };
+    }
+
+    static string DescribeText(string text) =>
+        text.TrimStart().StartsWith("###") || text.Contains("<<<<<<<") || text.Contains("```")
+            ? "Writing the changes"
+            : FirstLine(text) ?? "Writing the changes";
+
+    static string? FirstLine(string? text)
+    {
+        var line = text?.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+        return line == null ? null : line.Length <= 120 ? line : line[..120] + "...";
     }
 }

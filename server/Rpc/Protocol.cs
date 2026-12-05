@@ -77,7 +77,8 @@ public record ExtractMethodAnalysis(
     bool CanBeStatic,
     bool MustBeStatic);
 public record ExtractParameter(string Name, string Type);
-// Apply false only builds the method, for the preview.
+// Apply false only builds the method, for the preview. MethodText: the method as the person edited it in the
+// preview; then its name, parameter order and modifiers count, and it goes in as written.
 public record ExtractMethodRequest(
     string Path,
     int Start,
@@ -86,8 +87,18 @@ public record ExtractMethodRequest(
     IReadOnlyList<string> ParameterOrder,
     string Visibility,
     bool IsStatic,
-    bool Apply);
-public record ExtractMethodResult(bool Success, string? Message, string? MethodText, IReadOnlyList<TextEdit> Edits);
+    bool Apply,
+    string? MethodText = null);
+// NameOffsets: where the new method's name is in the text after the edits (declaration first, then the call),
+// so the app can let it be renamed in place.
+// ParameterOffsets: per parameter, where its name is in the new method (declaration first, then its uses).
+public record ExtractMethodResult(
+    bool Success,
+    string? Message,
+    string? MethodText,
+    IReadOnlyList<TextEdit> Edits,
+    IReadOnlyList<int>? NameOffsets = null,
+    IReadOnlyList<IReadOnlyList<int>>? ParameterOffsets = null);
 
 // OpenPaths: files open in the app. Changes to those come back as edits; files that are not open are written to disk.
 public record CreateDependencyRequest(string Path, int Offset, string InterfaceName, IReadOnlyList<string> OpenPaths);

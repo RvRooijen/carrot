@@ -15,6 +15,23 @@ public static class Formatting
     public static async Task<Document> FormatLikeAsync(Document document, Document like, CancellationToken cancellationToken) =>
         await Formatter.FormatAsync(document, await OptionsAsync(document, like, cancellationToken), cancellationToken);
 
+    // Only what changed compared to the original, in the file's own style.
+    public static async Task<Document> FormatChangesAsync(Document changed, Document original, CancellationToken cancellationToken)
+    {
+        var changes = await changed.GetTextChangesAsync(original, cancellationToken);
+        var spans = new List<Microsoft.CodeAnalysis.Text.TextSpan>();
+        var delta = 0;
+        foreach (var change in changes.OrderBy(c => c.Span.Start))
+        {
+            var length = change.NewText?.Length ?? 0;
+            spans.Add(new Microsoft.CodeAnalysis.Text.TextSpan(change.Span.Start + delta, length));
+            delta += length - change.Span.Length;
+        }
+        return spans.Count == 0
+            ? changed
+            : await Formatter.FormatAsync(changed, spans, await OptionsAsync(changed, original, cancellationToken), cancellationToken);
+    }
+
     static async Task<Microsoft.CodeAnalysis.Options.OptionSet> OptionsAsync(Document document, Document like, CancellationToken cancellationToken)
     {
         var text = (await like.GetTextAsync(cancellationToken)).ToString();

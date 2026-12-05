@@ -46,13 +46,13 @@ static class App
         services.AddSingleton<CreateDependency>();
         services.AddSingleton<SafeDelete>();
         services.AddSingleton<Rename>();
+        services.AddSingleton<MoveToFile>();
+        services.AddSingleton<Integration>();
 
         // The Alt+Enter menu: every registered action, filtered per symbol.
         services.AddSingleton<ISymbolAction, ImplementFromSignatureAction>();
         services.AddSingleton<ISymbolAction>(new PlaceholderAction("generate-tests", "Generate unit tests",
             s => s is IMethodSymbol { MethodKind: MethodKind.Ordinary } or INamedTypeSymbol { TypeKind: TypeKind.Class }));
-        services.AddSingleton<ISymbolAction>(new PlaceholderAction("implement-interface", "Create implementation",
-            s => s is INamedTypeSymbol { TypeKind: TypeKind.Interface }));
         services.AddSingleton<ISymbolAction>(new PlaceholderAction("extract-interface", "Extract interface",
             s => s is INamedTypeSymbol { TypeKind: TypeKind.Class }));
 

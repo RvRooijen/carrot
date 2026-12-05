@@ -23,6 +23,9 @@ export function beginProgress(text: string, fraction: number | null = null) {
 }
 
 export function reportProgress(id: string, text: string, fraction: number | null) {
+  // A task that shows itself somewhere (the thought line) does not show at the bottom as well.
+  const watcher = watchers.get(id)
+  if (watcher) return watcher(text)
   tasks.set(id, { label: text, fraction })
   render()
 }
@@ -30,6 +33,18 @@ export function reportProgress(id: string, text: string, fraction: number | null
 export function endProgress(id: string) {
   tasks.delete(id)
   render()
+  watchers.get(id)?.(null)
+}
+
+// Something that shows one task's progress itself as well (the thought line of a background integration).
+// The listener gets each label, then null when the task ends.
+const watchers = new Map<string, (label: string | null) => void>()
+
+export function watchProgress(id: string, listener: (label: string | null) => void) {
+  watchers.set(id, listener)
+  return () => {
+    if (watchers.get(id) === listener) watchers.delete(id)
+  }
 }
 
 export async function withProgress<T>(text: string, work: () => Promise<T>): Promise<T> {

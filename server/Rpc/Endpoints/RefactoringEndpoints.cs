@@ -11,6 +11,8 @@ public sealed class RefactoringEndpoints(
     CreateDependency createDependency,
     SafeDelete safeDelete,
     Rename rename,
+    MoveToFile moveToFile,
+    Integration integration,
     Proposals proposals,
     UserRequests requests) : IRpcEndpoint
 {
@@ -94,6 +96,34 @@ public sealed class RefactoringEndpoints(
             return Proposals.Refused(e.Message);
         }
     }
+
+    public async Task<ChangeProposal> ProposeMoveToFile(PositionRequest request)
+    {
+        if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (document, symbol, _))
+            return Proposals.Refused("No type at the cursor");
+        return await moveToFile.ProposeAsync(document, symbol, CancellationToken.None);
+    }
+
+    public async Task<ChangeProposal> ProposeIntegration(PositionRequest request)
+    {
+        if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (document, symbol, _) || symbol is not Microsoft.CodeAnalysis.INamedTypeSymbol type)
+            return Proposals.Refused("No type at the cursor");
+        try
+        {
+            return await integration.ProposeAsync(document, type);
+        }
+        catch (OperationCanceledException)
+        {
+            return Proposals.Refused("Cancelled");
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return Proposals.Refused(e.Message);
+        }
+    }
+
+    public void CancelIntegration(object? request = null) => integration.Cancel();
 
     // Applying or dropping whatever proposal was shown last (Create dependency, Safe delete, ...).
     public async Task<MultiFileResult> ApplyProposal(ApplyProposalRequest request)

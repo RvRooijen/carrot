@@ -7,7 +7,7 @@ import { showSearch } from '../ui/searchPopup'
 import { showFind } from '../ui/findPopup'
 import { setStatus } from '../ui/status'
 import { build, run, stop } from './buildRun'
-import { rename, safeDelete, showGenerate, showSymbolActions } from './codeActions'
+import { extractMethod, rename, safeDelete, showGenerate, showSymbolActions } from './codeActions'
 import { back, forward } from './history'
 import { findUsages, goToDefinition } from './navigation'
 import { redo, undo } from './operations'
@@ -40,6 +40,12 @@ export function registerKeybindings() {
     label: 'Rename',
     keybindings: [KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyCode.KeyR), KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyMod.CtrlCmd | KeyCode.KeyR)],
     run: rename
+  })
+  editor.addAction({
+    id: 'ide.extractMethod',
+    label: 'Extract method',
+    keybindings: [KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyCode.KeyM), KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyMod.CtrlCmd | KeyCode.KeyM)],
+    run: extractMethod
   })
   editor.addAction({
     id: 'ide.safeDelete',

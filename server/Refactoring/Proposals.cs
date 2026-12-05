@@ -56,11 +56,18 @@ public sealed class Proposals(WorkspaceState workspace)
     // others are written here.
     public async Task<MultiFileResult> ApplyAsync(ApplyProposalRequest request)
     {
-        if (pending is not { } proposal || proposal.Id != request.ProposalId)
+        if (pending is not { } found || found.Id != request.ProposalId)
             return Failed("That proposal is gone");
         pending = null;
-        if (workspace.Solution != proposal.Before)
-            return Failed("The code changed since the preview; run it again");
+        if (workspace.Solution is not { } current)
+            return Failed("No solution open");
+
+        // Work done meanwhile (a proposal can be worked out in the background) is kept: the proposal goes on
+        // top of it, unless both changed the same lines.
+        var target = current == found.Before ? found.After : await RebaseAsync(found.Before, found.After, current);
+        if (target == null)
+            return Failed("The same code changed since the preview; run it again");
+        var proposal = found with { Before = current, After = target };
 
         var changes = proposal.After.GetChanges(proposal.Before).GetProjectChanges().ToList();
         var openPaths = request.OpenPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -119,6 +126,66 @@ public sealed class Proposals(WorkspaceState workspace)
             : [];
         workspace.Replace(proposal.After);
         return new MultiFileResult(true, proposal.Message, edits, openFileEdits, created, workspace.Describe(), writtenFiles, deleted);
+    }
+
+    // The change from before to after, made to current instead; null when it does not fit. Public for the tests.
+    public static async Task<Solution?> RebaseAsync(Solution proposedBefore, Solution proposedAfter, Solution current)
+    {
+        var proposal = (Before: proposedBefore, After: proposedAfter);
+        var target = current;
+        var changes = proposal.After.GetChanges(proposal.Before).GetProjectChanges().ToList();
+
+        foreach (var id in changes.SelectMany(p => p.GetChangedDocuments()))
+        {
+            var before = proposal.Before.GetDocument(id)!;
+            var after = proposal.After.GetDocument(id)!;
+            if (current.GetDocument(id) is not { } now)
+                return null;
+            var beforeText = await before.GetTextAsync();
+            var nowText = await now.GetTextAsync();
+
+            if (!string.Equals(before.FilePath, after.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!nowText.ContentEquals(beforeText))
+                    return null;
+                target = target.WithDocumentText(id, await after.GetTextAsync()).WithDocumentFilePath(id, after.FilePath).WithDocumentName(id, after.Name);
+                continue;
+            }
+
+            var merged = Merge(beforeText, LineDiff.Changes(beforeText, nowText), LineDiff.Changes(beforeText, await after.GetTextAsync()));
+            if (merged == null)
+                return null;
+            target = target.WithDocumentText(id, merged);
+        }
+
+        foreach (var id in changes.SelectMany(p => p.GetAddedDocuments()))
+        {
+            var document = proposal.After.GetDocument(id)!;
+            if (target.GetProject(id.ProjectId) == null || target.GetDocument(id) != null)
+                return null;
+            target = target.AddDocument(id, document.Name, await document.GetTextAsync(), document.Folders, document.FilePath);
+        }
+
+        foreach (var id in changes.SelectMany(p => p.GetRemovedDocuments()))
+        {
+            if (current.GetDocument(id) is not { } now || !(await now.GetTextAsync()).ContentEquals(await proposal.Before.GetDocument(id)!.GetTextAsync()))
+                return null;
+            target = target.RemoveDocument(id);
+        }
+        return target;
+    }
+
+    // Both sets of changes on the original text, as long as none of them touch the same place.
+    static Microsoft.CodeAnalysis.Text.SourceText? Merge(
+        Microsoft.CodeAnalysis.Text.SourceText original,
+        IReadOnlyList<Microsoft.CodeAnalysis.Text.TextChange> ours,
+        IReadOnlyList<Microsoft.CodeAnalysis.Text.TextChange> theirs)
+    {
+        foreach (var a in ours)
+            foreach (var b in theirs)
+                if (a.Span.Start <= b.Span.End && b.Span.Start <= a.Span.End)
+                    return null;
+        return original.WithChanges(ours.Concat(theirs).OrderBy(c => c.Span.Start));
     }
 
     public void Discard() => pending = null;

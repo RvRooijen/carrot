@@ -53,17 +53,38 @@ public static class ExtractMethod
         if (extraction == null)
             return new ExtractMethodResult(false, error, null, []);
 
+        // The method as written in the preview: what it says goes, as long as it still takes the same values.
+        MethodDeclarationSyntax? written = null;
         var name = request.Name.Length == 0 && !request.Apply ? "NewMethod" : request.Name;
+        var order = request.ParameterOrder;
+        if (request.MethodText != null)
+        {
+            written = SyntaxFactory.ParseMemberDeclaration(request.MethodText) as MethodDeclarationSyntax;
+            if (written == null)
+                return new ExtractMethodResult(false, "That is not a method", null, []);
+            name = written.Identifier.Text;
+            order = written.ParameterList.Parameters.Select(p => p.Identifier.Text).ToList();
+        }
+
         if (!SyntaxFacts.IsValidIdentifier(name))
             return new ExtractMethodResult(false, $"'{name}' is not a valid method name", null, []);
 
+        // A name the type has already gets a number, so the placeholder never clashes.
+        if (written == null && extraction.ContainingMember.Parent is TypeDeclarationSyntax type)
+        {
+            var taken = type.Members.OfType<MethodDeclarationSyntax>().Select(m => m.Identifier.Text).ToHashSet();
+            var baseName = name;
+            for (var i = 2; taken.Contains(name); i++)
+                name = baseName + i;
+        }
+
         var byName = extraction.Parameters.ToDictionary(p => p.Name);
-        if (request.ParameterOrder.Count != byName.Count || request.ParameterOrder.Any(n => !byName.ContainsKey(n)))
-            return new ExtractMethodResult(false, "The parameters changed, select again", null, []);
-        var parameters = request.ParameterOrder.Select(n => byName[n]).ToList();
+        if (order.Count != byName.Count || order.Any(n => !byName.ContainsKey(n)))
+            return new ExtractMethodResult(false, $"It has to take {string.Join(", ", byName.Keys)}; their order and types can change", null, []);
+        var parameters = order.Select(n => byName[n]).ToList();
 
         var isStatic = extraction.InStaticMember || (request.IsStatic && !extraction.UsesInstance);
-        var method = BuildMethod(extraction, name, parameters, request.Visibility, isStatic);
+        var method = written ?? BuildMethod(extraction, name, parameters, request.Visibility, isStatic);
         if (method == null)
             return new ExtractMethodResult(false, "Could not build the method", null, []);
 
@@ -73,14 +94,35 @@ public static class ExtractMethod
 
         var editor = await DocumentEditor.CreateAsync(document, cancellationToken);
         editor.InsertAfter(extraction.ContainingMember, method.WithLeadingTrivia(eol).WithTrailingTrivia(eol).WithAdditionalAnnotations(Formatter.Annotation, marker));
-        ReplaceSelection(editor, extraction, Call(extraction, name, parameters));
+        var callMarker = new SyntaxAnnotation();
+        ReplaceSelection(editor, extraction, Call(extraction, name, parameters).Select(n => n.WithAdditionalAnnotations(callMarker)).ToList());
 
         var updated = await Formatting.FormatAnnotatedAsync(editor.GetChangedDocument(), cancellationToken);
         var root = await updated.GetSyntaxRootAsync(cancellationToken);
-        var methodText = Formatting.Dedent(root!.GetAnnotatedNodes(marker).Single().ToString());
+        var declaration = root!.GetAnnotatedNodes(marker).OfType<MethodDeclarationSyntax>().Single();
+        var methodText = Formatting.Dedent(declaration.ToString());
+
+        var callName = root.GetAnnotatedNodes(callMarker)
+            .SelectMany(n => n.DescendantNodesAndSelf())
+            .OfType<IdentifierNameSyntax>()
+            .FirstOrDefault(n => n.Identifier.Text == name);
+        int[] nameOffsets = callName == null ? [declaration.Identifier.SpanStart] : [declaration.Identifier.SpanStart, callName.SpanStart];
+
+        // Each parameter with the places the new method uses it, to rename them in place too.
+        var model = await updated.GetSemanticModelAsync(cancellationToken);
+        var parameterOffsets = new List<IReadOnlyList<int>>();
+        foreach (var parameter in declaration.ParameterList.Parameters)
+        {
+            var symbol = model!.GetDeclaredSymbol(parameter, cancellationToken);
+            var uses = declaration.DescendantNodes()
+                .OfType<IdentifierNameSyntax>()
+                .Where(n => n.Identifier.Text == parameter.Identifier.Text && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(n, cancellationToken).Symbol, symbol))
+                .Select(n => n.SpanStart);
+            parameterOffsets.Add([parameter.Identifier.SpanStart, .. uses]);
+        }
 
         var edits = request.Apply ? await Formatting.EditsAsync(updated, document, cancellationToken) : [];
-        return new ExtractMethodResult(true, null, methodText, edits);
+        return new ExtractMethodResult(true, null, methodText, edits, nameOffsets, parameterOffsets);
     }
 
     static async Task<(Extraction?, string?)> ExtractAsync(Document document, TextSpan span, CancellationToken cancellationToken)

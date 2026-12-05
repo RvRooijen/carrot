@@ -155,3 +155,63 @@ public class ExtractMethodTests
         Assert.False(analysis.Success);
     }
 }
+
+public class ExtractMethodAsWrittenTests
+{
+    [Fact]
+    public async Task The_method_as_edited_in_the_preview_decides_name_and_parameter_order()
+    {
+        var code = """
+            class C
+            {
+                int M(int a, int b)
+                {
+                    var c = a - b;
+                    return c;
+                }
+            }
+            """;
+        var test = TestCode.Create(code);
+        var start = code.IndexOf("var c", StringComparison.Ordinal);
+        var length = code.IndexOf("a - b;", StringComparison.Ordinal) + "a - b;".Length - start;
+        var written = "private static int Difference(int b, int a)\n{\n    var c = a - b;\n    return c;\n}";
+
+        var result = await Ide.Server.Refactoring.ExtractMethod.RunAsync(
+            test.Document("Test.cs"),
+            new Ide.Server.Rpc.ExtractMethodRequest("Test.cs", start, length, "", ["a", "b"], "private", false, true, written),
+            CancellationToken.None);
+
+        var after = code;
+        foreach (var edit in result.Edits.OrderByDescending(e => e.Start))
+            after = after[..edit.Start] + edit.NewText + after[(edit.Start + edit.Length)..];
+        Assert.True(result.Success, result.Message);
+        Assert.Contains("var c = Difference(b, a);", after);
+        Assert.Contains("private static int Difference(int b, int a)", after);
+    }
+}
+
+public class ExtractMethodInPlaceTests
+{
+    [Fact]
+    public async Task The_result_says_where_the_name_is_in_declaration_and_call()
+    {
+        var code = "class C\n{\n    void NewMethod() { }\n    int M(int a)\n    {\n        var b = a + 1;\n        return b;\n    }\n}\n";
+        var test = TestCode.Create(code);
+        var start = code.IndexOf("var b", StringComparison.Ordinal);
+        var length = code.IndexOf("a + 1;", StringComparison.Ordinal) + "a + 1;".Length - start;
+
+        var result = await Ide.Server.Refactoring.ExtractMethod.RunAsync(
+            test.Document("Test.cs"),
+            new Ide.Server.Rpc.ExtractMethodRequest("Test.cs", start, length, "NewMethod", ["a"], "private", true, true),
+            CancellationToken.None);
+
+        var after = code;
+        foreach (var edit in result.Edits.OrderByDescending(e => e.Start))
+            after = after[..edit.Start] + edit.NewText + after[(edit.Start + edit.Length)..];
+        Assert.Equal(2, result.NameOffsets!.Count);
+        Assert.All(result.NameOffsets, offset => Assert.Equal("NewMethod2", after.Substring(offset, "NewMethod2".Length)));
+        var parameter = Assert.Single(result.ParameterOffsets!);
+        Assert.Equal(2, parameter.Count);
+        Assert.All(parameter, offset => Assert.Equal("a", after.Substring(offset, 1)));
+    }
+}

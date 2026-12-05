@@ -55,11 +55,13 @@ Naast losse projecten kun je run profiles maken via "New profile..." onderin de 
 ## Shortcuts
 
 - Alt+Enter: acties voor het symbol onder de cursor, met een selectie Extract method, en op een naam die nog niet bestaat (`_exporterFactory.Create(...)`) Create dependency
+  - Op een type: Move to file, en als nog niets het gebruikt Propose integration. Claude zoekt dan in de hele solution waar het thuishoort en past die code aan, ook als dat structureel is (static weg, injectie, registratie). Roslyn compileert het resultaat; nieuwe errors gaan één keer terug naar Claude, en je krijgt de preview.
 - Alt+Insert: Generate, iets toevoegen aan de class waar de cursor in staat
 - Ctrl+T: zoeken naar files, types en members; Tab vult de naam aan, `naam:12` gaat naar regel 12
 - F12 / Ctrl+klik: naar de definitie; buiten de solution de echte source via SourceLink (read-only)
 - Shift+F12: usages zoeken
 - Ctrl+Shift+F: zoeken in alle files (Aa, hele woorden, regex)
+- Ctrl+R M: extract method op de selectie
 - Ctrl+R R: rename, overal in de solution en de file mee als het type zo heet
 - Ctrl+R D: safe delete, met in de preview wat het nog gebruikt
 - Tab na een afkorting: live template (`prop`, `propg`, `field`, `ctor`, `method`, `if`, `else`, `foreach`, `for`, `while`, `try`, `using`, `cw`); staan ook in de completion-lijst

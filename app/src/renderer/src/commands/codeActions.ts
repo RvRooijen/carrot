@@ -2,9 +2,10 @@ import { currentPath, flushSync, forget, openDocument, openInBackground, save } 
 import { applyEdits, applyEditsTo, currentOffset, cursorScreenPosition, editor, loadedPaths, monaco } from '../editor'
 import { rpc } from '../rpc'
 import { showActionPopup } from '../ui/actionPopup'
-import { showExtractMethodDialog } from '../ui/extractMethodDialog'
 import { showChangePreview } from '../ui/changePreviewDialog'
 import { askText } from '../ui/inputDialog'
+import { startLinkedRename } from './linkedRename'
+import { withThoughtLine } from './thoughtLine'
 import { record, type Operation } from './operations'
 import { renderSidebar } from '../ui/sidebar'
 import { isOpen } from '../ui/tabs'
@@ -37,6 +38,21 @@ export async function showSymbolActions() {
   if (!chosen) return
 
   if (chosen.id === 'create-dependency') return createDependency(path, offset, chosen.title)
+  if (chosen.id === 'move-to-file')
+    return proposeAndApply(chosen.title, path, () => rpc('proposeMoveToFile', { path, offset }), undefined, false)
+  if (chosen.id === 'propose-integration') {
+    // In the background: the thought line shows what Claude does, the preview comes when it is done.
+    const name = symbol?.name ?? word
+    const line = editor.getModel()!.getPositionAt(offset).lineNumber
+    return proposeAndApply(
+      `Integrate ${name}`,
+      path,
+      () => withThoughtLine(path, line, `Looking for where ${name} belongs`, () => rpc('proposeIntegration', { path, offset })),
+      undefined,
+      true,
+      true
+    )
+  }
   await runAndApply(chosen.title, () => rpc('runAction', { actionId: chosen.id, path, offset }))
 }
 
@@ -92,10 +108,11 @@ async function proposeAndApply(
   path: string,
   propose: () => Promise<ChangeProposal>,
   repropose?: (choices: SafeDeleteChoices) => Promise<ChangeProposal>,
-  preview = true
+  preview = true,
+  background = false
 ) {
   const offset = currentOffset()
-  const first = await whileRequested(title, propose, () => rpc('cancelUserRequest', {}))
+  const first = background ? await propose() : await whileRequested(title, propose, () => rpc('cancelUserRequest', {}))
   if (!first?.success) {
     setStatus(first?.message ?? `${title}: cancelled`)
     return
@@ -110,8 +127,16 @@ async function proposeAndApply(
     return
   }
 
+  // The edits for the file it started from go into that file, also when you are in another one by now.
+  if (!monaco.editor.getModel(monaco.Uri.file(path))) await openInBackground(path)
+  const sourceModel = monaco.editor.getModel(monaco.Uri.file(path)) ?? editor.getModel()!
+
   lastOperation = null
-  const result = await runAndApply(title, () => rpc('applyProposal', { proposalId: proposal.proposalId, openPaths: loadedPaths() }))
+  const result = await runAndApply(
+    title,
+    () => rpc('applyProposal', { proposalId: proposal.proposalId, openPaths: loadedPaths() }),
+    sourceModel
+  )
   if (!result?.success) return
   const operation = lastOperation as Operation | null
 
@@ -143,31 +168,54 @@ async function proposeAndApply(
 
 
 async function showSelectionActions(path: string, selection: monaco.Selection) {
-  const model = editor.getModel()!
-  const start = model.getOffsetAt(selection.getStartPosition())
-  const length = model.getOffsetAt(selection.getEndPosition()) - start
-
-  const analysis = await rpc('analyzeExtractMethod', { path, start, length })
-  if (!analysis.success) {
-    setStatus(analysis.message ?? 'Nothing to do with this selection')
-    return
-  }
-
   const { x, y } = cursorScreenPosition()
   const chosen = await showActionPopup(x, y, 'Selection', [{ id: 'extract-method', title: 'Extract method...' }])
   if (!chosen) {
     editor.focus()
     return
   }
+  await extractSelection(path, selection)
+}
 
-  const options = await showExtractMethodDialog({
-    analysis,
-    preview: (options) => rpc('extractMethod', { path, start, length, apply: false, ...options })
-  })
-  editor.focus()
-  if (!options) return
+// Ctrl+R M: Extract method on the selection, straight to its dialog.
+export async function extractMethod() {
+  const path = currentPath()
+  const selection = editor.getSelection()
+  if (!path || !selection) return
+  if (selection.isEmpty()) {
+    setStatus('Select the code to extract first')
+    return
+  }
+  await flushSync()
+  await extractSelection(path, selection)
+}
 
-  await runAndApply(`Extract ${options.name}`, () => rpc('extractMethod', { path, start, length, apply: true, ...options }))
+async function extractSelection(path: string, selection: monaco.Selection) {
+  const model = editor.getModel()!
+  const start = model.getOffsetAt(selection.getStartPosition())
+  const length = model.getOffsetAt(selection.getEndPosition()) - start
+
+  const analysis = await rpc('analyzeExtractMethod', { path, start, length })
+  if (!analysis.success) {
+    setStatus(analysis.message ?? 'Nothing to extract in this selection')
+    return
+  }
+
+  // Extracted right away as NewMethod; then the name is selected in place and typing renames it and its call,
+  // and Tab goes on to the parameters.
+  const result = await runAndApply('Extract method', () =>
+    rpc('extractMethod', {
+      path,
+      start,
+      length,
+      apply: true,
+      name: 'NewMethod',
+      parameterOrder: analysis.parameters.map((p) => p.name),
+      visibility: 'private',
+      isStatic: analysis.canBeStatic
+    })
+  )
+  if (result?.nameOffsets?.length) startLinkedRename(model, [result.nameOffsets, ...(result.parameterOffsets ?? [])])
 }
 
 // Alt+Insert: add something to the type the cursor is in.
@@ -208,8 +256,11 @@ export async function showGenerate() {
 
 // Applies the result's edits to the file in the editor; hands the result back when they went in.
 // Meanwhile the busy card shows at the cursor, and Esc cancels.
-async function runAndApply<T extends ActionResult>(title: string, run: () => Promise<T>): Promise<T | null> {
-  const model = editor.getModel()!
+async function runAndApply<T extends ActionResult>(
+  title: string,
+  run: () => Promise<T>,
+  model: monaco.editor.ITextModel = editor.getModel()!
+): Promise<T | null> {
   const version = model.getVersionId()
 
   const result = await whileRequested(title, run, () => rpc('cancelUserRequest', {}))
@@ -219,13 +270,14 @@ async function runAndApply<T extends ActionResult>(title: string, run: () => Pro
   }
 
   // The edits are offsets into the text as it was; anything typed in the meantime would shift them.
-  if (editor.getModel() !== model || model.getVersionId() !== version) {
+  if (model.isDisposed() || model.getVersionId() !== version) {
     setStatus(`${title}: file changed while waiting, result dropped`)
     return null
   }
 
   const alternativeBefore = model.getAlternativeVersionId()
-  applyEdits(result.edits)
+  if (model === editor.getModel()) applyEdits(result.edits)
+  else applyEditsTo(model, result.edits)
   if (result.edits.length) lastOperation = record(title, model, alternativeBefore)
   setStatus(result.message ?? (result.success ? `${title} done` : `${title} failed`))
   return result

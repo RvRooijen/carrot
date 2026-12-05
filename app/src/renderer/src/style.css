@@ -1148,44 +1148,6 @@ body.resizing-y * {
   user-select: none;
 }
 
-.dialog.extract-method {
-  width: 640px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.dialog.extract-method .dialog-title {
-  margin-bottom: 2px;
-}
-
-.dialog.extract-method code {
-  font-family: Consolas, monospace;
-}
-
-.extract-parameters {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.extract-parameter {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.extract-parameter code {
-  flex: 1;
-}
-
-.extract-parameters .none {
-  color: #888;
-}
-
-.dialog.extract-method .error:empty {
-  display: none;
-}
 
 /* While a requested action runs (ui/busy.ts): the editor dims, a card at the cursor says what is going on. */
 .monaco-editor-container.busy .view-lines,
@@ -1510,4 +1472,24 @@ body.resizing-y * {
 
 .suggestion .where:hover {
   text-decoration: underline;
+}
+
+
+/* A name being renamed in several places at once (commands/linkedRename.ts). */
+.monaco-editor .linked-name {
+  outline: 1px solid #5c9fd6;
+  border-radius: 2px;
+}
+
+/* What Claude is doing while it works in the background, as a line in the scope (commands/thoughtLine.ts). */
+.monaco-editor .claude-thought-line {
+  color: #b48ead;
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.monaco-editor .claude-thought-line .hint {
+  margin-left: 16px;
+  color: #666;
+  font-style: normal;
 }

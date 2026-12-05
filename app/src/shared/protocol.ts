@@ -144,6 +144,10 @@ export interface ExtractMethodResult {
   message: string | null
   methodText: string | null
   edits: TextEdit[]
+  // Where the new method's name is after the edits: the declaration, then the call.
+  nameOffsets: number[] | null
+  // Per parameter, where its name is in the new method: the declaration, then its uses.
+  parameterOffsets: number[][] | null
 }
 
 export interface FileEdits {
@@ -300,13 +304,18 @@ export interface ServerApi {
   proposeDependency(req: { path: string; offset: number; interfaceName: string; openPaths: string[] }): ChangeProposal
   // alsoDelete: unused members to delete along; keep: lines to leave (they break).
   proposeRename(req: { path: string; offset: number; newName: string }): ChangeProposal
+  proposeMoveToFile(req: { path: string; offset: number }): ChangeProposal
+  // Claude finds where a new, unused type belongs in the solution and changes that code to use it.
+  proposeIntegration(req: { path: string; offset: number }): ChangeProposal
+  cancelIntegration(req: Record<string, never>): void
   proposeSafeDelete(req: { path: string; offset: number } & Partial<SafeDeleteChoices>): ChangeProposal
   // Applies the proposal shown last. openPaths: files the app holds; changes to the others are written to disk.
   applyProposal(req: { proposalId: number; openPaths: string[] }): MultiFileResult
   discardProposal(req: Record<string, never>): void
   analyzeExtractMethod(req: { path: string; start: number; length: number }): ExtractMethodAnalysis
   // apply false only builds the method text, for the preview.
-  extractMethod(req: { path: string; start: number; length: number; apply: boolean } & ExtractMethodOptions): ExtractMethodResult
+  // methodText: the method as edited in the preview; its name, parameter order and modifiers then count.
+  extractMethod(req: { path: string; start: number; length: number; apply: boolean; methodText?: string } & ExtractMethodOptions): ExtractMethodResult
   findUsages(req: { path: string; offset: number }): UsagesResult
   renameFile(req: { path: string; newName: string }): { newPath: string; workspace: WorkspaceInfo }
   deleteFile(req: { path: string }): WorkspaceInfo

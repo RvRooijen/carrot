@@ -29,6 +29,8 @@ export const editorDefaults: monaco.editor.IStandaloneEditorConstructionOptions 
   minimap: { enabled: false },
   // Completion comes from Roslyn (commands/completion.ts), not from the words in the file.
   wordBasedSuggestions: 'off',
+  // Used to rename a name in several places at once (commands/linkedRename.ts).
+  linkedEditing: true,
   quickSuggestions: { other: true, comments: false, strings: false },
   scrollbar: { verticalScrollbarSize: scrollbarSize, horizontalScrollbarSize: scrollbarSize, useShadows: false }
 }
