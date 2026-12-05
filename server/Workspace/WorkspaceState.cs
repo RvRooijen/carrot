@@ -18,6 +18,9 @@ public sealed class WorkspaceState(ClientNotifications notifications)
     // The .sln/.slnx/.csproj that was opened.
     string? target;
 
+    // The folder of what was opened: where .ide (run profiles, views) is.
+    public string? Folder => target == null ? null : Path.GetDirectoryName(target);
+
     public async Task<WorkspaceInfo> OpenAsync(string path)
     {
         var target = FindWorkspaceFile(path)
@@ -124,6 +127,13 @@ public sealed class WorkspaceState(ClientNotifications notifications)
 
     // For refactorings that change more than the file in the editor; they hand back the solution they made.
     public void Replace(Solution solution) => Solution = solution;
+
+    // A solution that is already loaded (the tests' in-memory ones), as if `target` had been opened.
+    public void Use(Solution solution, string target)
+    {
+        Solution = solution;
+        this.target = target;
+    }
 
     public Document? TryGetDocument(string path)
     {

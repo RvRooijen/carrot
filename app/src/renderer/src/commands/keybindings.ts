@@ -2,6 +2,7 @@ import { closeActive, openDocument, saveActive, saveAll } from '../documents'
 import { editor, monaco } from '../editor'
 import { rpc } from '../rpc'
 import { toggle } from '../ui/bottomPanel'
+import { toggleCanvas } from '../canvas/canvas'
 import { toggleProblems } from '../ui/problems'
 import { showSearch } from '../ui/searchPopup'
 import { showFind } from '../ui/findPopup'
@@ -66,6 +67,7 @@ export function registerKeybindings() {
     { matches: (e) => e.ctrlKey && !e.shiftKey && !e.altKey && (e.code === 'Minus' || e.code === 'NumpadSubtract'), run: back },
     { matches: (e) => e.ctrlKey && e.shiftKey && !e.altKey && (e.code === 'Minus' || e.code === 'NumpadSubtract'), run: forward },
     { matches: (e) => e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '4', run: () => toggle('run') },
+    { matches: (e) => e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '5', run: () => toggleCanvas() },
     { matches: (e) => e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b', run: build },
     { matches: (e) => e.shiftKey && !e.ctrlKey && !e.altKey && e.key === 'F10', run: run },
     { matches: (e) => e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'F2', run: stop },

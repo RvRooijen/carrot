@@ -1,4 +1,5 @@
 import { initBuildRun } from './commands/buildRun'
+import { initCanvas, toggleCanvas } from './canvas/canvas'
 import { showExplorerMenu } from './commands/explorerMenu'
 import { registerCompletion, registerSignatureHelp } from './commands/completion'
 import { initHistory } from './commands/history'
@@ -25,6 +26,8 @@ initSidebar({ onOpen: (path) => openDocument(path), onContextMenu: showExplorerM
 initTabs({ onActivate: (path) => openDocument(path), onClose: tabClosed, onReorder: saveTabs })
 initProblems((path, offset) => openDocument(path, offset))
 initBuildRun()
+initCanvas()
+document.getElementById('canvas-toggle')!.onclick = () => toggleCanvas()
 registerKeybindings()
 initHistory()
 registerHover()

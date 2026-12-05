@@ -6,6 +6,7 @@ Zie [IDEA.md](IDEA.md) voor het idee.
 
 - `app/` Electron + Vite + TypeScript, editor is Monaco.
 - `server/` .NET 10 proces met Roslyn (MSBuildWorkspace). Praat JSON-RPC over stdio met de Electron main process.
+- `probe/` Ide.Probe: gaat als startup hook mee in het programma dat je runt als er views zijn, en stuurt over TCP naar de IDE wat het doet.
 - `sample/` klein C# project om mee te testen.
 
 De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen bij Ctrl+S geschreven.
@@ -25,10 +26,12 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 - `Search/`, `Problems/` Ctrl+T en de diagnostics.
 - `RunProfiles/` Claude laten uitzoeken hoe projecten lokaal gestart worden.
 - `Roslyn/` losse helpers: contracts van types, formatting.
+- `Views/` de views op het canvas: opslag in `.ide/views`, controleren tegen de code, renames die meegaan, en Claude die een view maakt of bijwerkt.
+- `Probes/` een run klaarmaken voor de views: de build gekopieerd naar `.ide/run/<project>`, met de gevolgde methods herschreven (Mono.Cecil).
 
 ### App
 
-`app/src/renderer/src/main.ts` koppelt de modules aan elkaar. `documents.ts` houdt bij welke file actief is en synct tekst naar de server, `workspace.ts` opent een solution, `commands/` heeft de keybindings en code actions, en `ui/` de losse onderdelen zoals tabs, explorer en dialogs.
+`app/src/renderer/src/main.ts` koppelt de modules aan elkaar. `canvas/` is het canvas met de views: `router.ts` maakt van wat de programma's melden de events van de view API, `viewFrame.ts` draait een view in een iframe met die API erin, `canvas.ts` is de kaart zelf. `documents.ts` houdt bij welke file actief is en synct tekst naar de server, `workspace.ts` opent een solution, `commands/` heeft de keybindings en code actions, en `ui/` de losse onderdelen zoals tabs, explorer en dialogs.
 
 ## Draaien
 
@@ -46,11 +49,29 @@ npm run dev
 dotnet test server.Tests
 ```
 
-De tests draaien op een solution in memory (geen MSBuild, geen Claude) en dekken wat Roslyn doet: Extract method, Safe delete, completion, signature help, hover, kleuren, `///`, implementaties bij go to definition, Create dependency (wat het herkent en waar de registratie komt), types valideren, de diff in previews en formatteren in de stijl van de file.
+De tests draaien op een solution in memory (geen MSBuild, geen Claude) en dekken wat Roslyn doet (en het herschrijven van methods voor de views, tegen de echte Ide.Probe): Extract method, Safe delete, completion, signature help, hover, kleuren, `///`, implementaties bij go to definition, Create dependency (wat het herkent en waar de registratie komt), types valideren, de diff in previews en formatteren in de stijl van de file.
 
 ## Run profiles
 
 Naast losse projecten kun je run profiles maken via "New profile..." onderin de run-dropdown; het potloodje naast een profile bewerkt het. Een profile staat in `.ide/run-profiles.json` naast de solution en is bedoeld om te committen. Je kiest de projecten, "Analyze project" leest de solution door met alleen read tools en geeft de keuzes die hij vond (environment, launch profiles, docker services, migrations, env file, ...) met een voorstel ingevuld. Daarna schrijft "Configure steps" de stappen op basis van je keuzes. Command-stappen moeten slagen voordat de volgende start, project-stappen blijven draaien. Secrets horen in de env file, niet in het profile.
+
+## Canvas en views
+
+Alt+5 (of Canvas in de toolbar) toont de run als één groot canvas: de projecten als blokken, ingedeeld naar wie wie gebruikt, met lijnen die oplichten als een aanroep van het ene project in het andere gaat. Een projectblok telt wat zijn proces doet (calls, logs, warnings, exceptions, HTTP).
+
+Op een class geeft Alt+Enter "Create view...": Claude leest de class en wat hij raakt (alleen lezen) en maakt één keer een view, een HTML-pagina die laat zien wat juist deze class doet terwijl het programma draait. Die staat in het blok van de class op het canvas. Uitgezoomd toont hij een overzicht, ingezoomd het detail. Een view verandert nooit code.
+
+Een view krijgt alleen de API uit `app/src/shared/view-api.d.ts`: run, output, logs, exceptions, HTTP en `trace`, een breakpoint dat niet stopt (enter en exit van een method met argumenten, resultaat of exception). Wat een view volgt wordt vastgelegd als hij laadt, in `.ide/views/<Type>.json` naast `<Type>.html`; die zijn bedoeld om te committen.
+
+Hoe een run de views bereikt, zonder dat je code verandert:
+
+- Zijn er views, dan start de IDE een project niet met `dotnet run`, maar bouwt het, en kopieert de server de build naar `.ide/run/<project>` (die map negeert zichzelf in git).
+- In die kopie worden de gevolgde methods herschreven: de body gaat naar een private `Naam__ide`, en de method zelf meldt zich bij Ide.Probe en roept die aan. Je eigen `bin` blijft zoals hij is.
+- De kopie start met Ide.Probe als startup hook, met wat `dotnet run` uit `launchSettings.json` haalt (environment, URLs, argumenten). Ide.Probe stuurt de methods, de logs (via de EventSource-logger die elke standaard host heeft), alle exceptions (ook ingeslikte) en uitgaand HTTP.
+
+Verandert de class, dan ziet Roslyn welke gevolgde methods er niet meer zijn: de view krijgt "outdated" en een knop "Update view". Een rename met Ctrl+R R neemt de namen in de views mee.
+
+Nog niet: generic methods en methods van generic types volgen, constructors en property accessors, response bodies van HTTP, en classes zonder view op het canvas.
 
 ## Shortcuts
 
@@ -70,6 +91,7 @@ Naast losse projecten kun je run profiles maken via "New profile..." onderin de 
 - Shift+F10: geselecteerde run configuratie starten
 - Ctrl+F2: stoppen
 - Alt+4: Run panel
+- Alt+5: canvas met de run en de views
 - Alt+6: Problems panel
 - Ctrl+F4: tab sluiten
 - Ctrl+S: opslaan

@@ -1,8 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import type { WebContents } from 'electron'
-import type { ProcessKind, RunProfile } from '../shared/protocol'
+import type { ProcessKind, RunPreparation, RunProfile } from '../shared/protocol'
+import { beginRun, endRun, post, probePort } from './probes'
 
 // Build and run as child processes of the main process; their output goes to the window as it comes.
 // One session per kind: a run profile can start several processes, stopping the session stops them all.
@@ -10,6 +11,21 @@ import type { ProcessKind, RunProfile } from '../shared/protocol'
 interface Session {
   procs: Set<ChildProcess>
   stopped: boolean
+  runId: string
+}
+
+// With views on the canvas, a project is not started with dotnet run: it is built, the server copies the build
+// with the views' methods rewritten (prepareRun), and the copy is started with Ide.Probe as startup hook, with
+// what dotnet run would take from launchSettings.json.
+export interface ViewHooks {
+  hasViews(): Promise<boolean>
+  prepare(projectPath: string): Promise<RunPreparation>
+}
+
+let viewHooks: ViewHooks | null = null
+
+export function setViewHooks(hooks: ViewHooks) {
+  viewHooks = hooks
 }
 
 const sessions = new Map<ProcessKind, Session>()
@@ -22,18 +38,19 @@ export function build(target: WebContents, path: string) {
   )
 }
 
-export function run(target: WebContents, projectPath: string) {
+export async function run(target: WebContents, projectPath: string) {
   stop('run')
   const session = begin('run')
-  spawnIn(target, 'run', session, 'dotnet', ['run', '--project', projectPath], { cwd: dirname(projectPath) }).then((code) =>
-    end(target, 'run', session, code)
-  )
+  beginRun(target, session.runId, basename(projectPath, '.csproj'))
+  const code = await startProject(target, session, projectPath, { cwd: dirname(projectPath) })
+  end(target, 'run', session, code)
 }
 
 // Steps in order: commands have to finish successfully, projects keep running. Paths are relative to the solution.
 export async function runProfile(target: WebContents, solutionDirectory: string, profile: RunProfile) {
   stop('run')
   const session = begin('run')
+  beginRun(target, session.runId, profile.name)
   const send = (text: string) => output(target, 'run', text)
 
   const env: NodeJS.ProcessEnv = { ...process.env }
@@ -60,14 +77,21 @@ export async function runProfile(target: WebContents, solutionDirectory: string,
       }
     } else {
       const project = resolve(solutionDirectory, step.project)
-      const args = ['run', '--project', project, ...(step.launchProfile ? ['--launch-profile', step.launchProfile] : []), ...(step.args?.length ? ['--', ...step.args] : [])]
-      const stepEnv = {
-        ...env,
+      const chosen = {
         ...(step.environment && { ASPNETCORE_ENVIRONMENT: step.environment, DOTNET_ENVIRONMENT: step.environment }),
         ...step.env
       }
       send(`\n▶ ${step.name}\n`)
-      projects.push(spawnIn(target, 'run', session, 'dotnet', args, { cwd: dirname(project), env: stepEnv, prefix: step.name }))
+      projects.push(
+        startProject(target, session, project, {
+          cwd: dirname(project),
+          env,
+          chosen,
+          prefix: step.name,
+          launchProfile: step.launchProfile,
+          args: step.args
+        })
+      )
     }
   }
 
@@ -84,13 +108,105 @@ export function stopAll() {
   for (const session of sessions.values()) stopSession(session)
 }
 
+interface ProjectStart {
+  cwd: string
+  env?: NodeJS.ProcessEnv
+  // Set in the run profile; wins over launchSettings.json.
+  chosen?: Record<string, string>
+  prefix?: string
+  launchProfile?: string
+  args?: string[]
+}
+
+// dotnet run, or with views: build, rewrite, start the copy. Resolves with the exit code, null when stopped.
+async function startProject(target: WebContents, session: Session, project: string, start: ProjectStart): Promise<number | null> {
+  const send = (text: string) => output(target, 'run', start.prefix ? `[${start.prefix}] ${text}` : text)
+  const env = { ...(start.env ?? process.env), ...start.chosen }
+  const withViews = viewHooks ? await viewHooks.hasViews().catch(() => false) : false
+
+  if (!withViews) {
+    const args = ['run', '--project', project, ...(start.launchProfile ? ['--launch-profile', start.launchProfile] : []), ...(start.args?.length ? ['--', ...start.args] : [])]
+    return spawnIn(target, 'run', session, 'dotnet', args, { cwd: start.cwd, env, prefix: start.prefix })
+  }
+
+  const built = await spawnIn(target, 'run', session, 'dotnet', ['build', project, '-nologo', '-consoleLoggerParameters:ForceConsoleColor'], {
+    cwd: start.cwd,
+    env,
+    prefix: start.prefix
+  })
+  if (built !== 0 || session.stopped) return built
+
+  const prepared = await viewHooks!.prepare(project).catch((error: Error) => ({ active: false, message: `Views not attached: ${error.message}` }) as RunPreparation)
+  for (const warning of prepared.warnings ?? []) send(`! ${warning}\n`)
+  const launch = launchSettings(project, start.launchProfile)
+  const args = [...launch.args, ...(start.args ?? [])]
+  // dotnet run puts the launch profile over the environment; what the run profile chose goes over that again.
+  const runEnv: NodeJS.ProcessEnv = { ...(start.env ?? process.env), ...launch.env, ...start.chosen }
+
+  if (!prepared.active || !prepared.dll) {
+    if (prepared.message) send(`! ${prepared.message}\n`)
+    const fallback = ['run', '--no-build', '--project', project, ...(start.launchProfile ? ['--launch-profile', start.launchProfile] : []), ...(start.args?.length ? ['--', ...start.args] : [])]
+    return spawnIn(target, 'run', session, 'dotnet', fallback, { cwd: start.cwd, env, prefix: start.prefix })
+  }
+
+  const traced = prepared.methods.filter((m) => m.emit).length
+  send(`▶ views attached: ${traced} method${traced === 1 ? '' : 's'} traced\n`)
+  post({ kind: 'methods', runId: session.runId, project: basename(project, '.csproj'), methods: prepared.methods })
+
+  const hooks = [prepared.startupHook!, runEnv.DOTNET_STARTUP_HOOKS].filter(Boolean).join(delimiter)
+  return spawnIn(target, 'run', session, 'dotnet', ['exec', prepared.dll, ...args], {
+    cwd: start.cwd,
+    prefix: start.prefix,
+    env: {
+      ...runEnv,
+      DOTNET_STARTUP_HOOKS: hooks,
+      IDE_PROBE_PORT: String(await probePort(target)),
+      IDE_PROBE_CONFIG: prepared.config!,
+      IDE_PROBE_PROJECT: basename(project, '.csproj')
+    }
+  })
+}
+
+// What dotnet run takes from Properties/launchSettings.json: the named profile, or the first that runs the
+// project; its environment variables, its URLs and its arguments.
+function launchSettings(project: string, name?: string): { env: Record<string, string>; args: string[] } {
+  const file = join(dirname(project), 'Properties', 'launchSettings.json')
+  if (!existsSync(file)) return { env: {}, args: [] }
+  try {
+    // launchSettings.json may have comments and trailing commas.
+    const text = readFileSync(file, 'utf8').replace(/^\s*\/\/.*$/gm, '').replace(/,(\s*[}\]])/g, '$1')
+    const profiles = (JSON.parse(text).profiles ?? {}) as Record<string, LaunchProfile>
+    const profile = name ? profiles[name] : Object.values(profiles).find((p) => p.commandName === 'Project')
+    if (!profile) return { env: {}, args: [] }
+    const env: Record<string, string> = { ...profile.environmentVariables }
+    if (profile.applicationUrl && !env.ASPNETCORE_URLS) env.ASPNETCORE_URLS = profile.applicationUrl
+    return { env, args: splitArgs(profile.commandLineArgs ?? '') }
+  } catch {
+    return { env: {}, args: [] }
+  }
+}
+
+interface LaunchProfile {
+  commandName?: string
+  commandLineArgs?: string
+  applicationUrl?: string
+  environmentVariables?: Record<string, string>
+}
+
+function splitArgs(text: string) {
+  return [...text.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2])
+}
+
+let nextRun = 1
+
 function begin(which: ProcessKind) {
-  const session: Session = { procs: new Set(), stopped: false }
+  const session: Session = { procs: new Set(), stopped: false, runId: `run-${Date.now()}-${nextRun++}` }
   sessions.set(which, session)
   return session
 }
 
 function end(target: WebContents, which: ProcessKind, session: Session, code: number | null) {
+  if (which === 'run') endRun(session.runId, code)
   if (sessions.get(which) !== session) return
   sessions.delete(which)
   if (!target.isDestroyed()) target.send('process:exit', which, code)

@@ -1,3 +1,4 @@
+using Ide.Server.Views;
 using Ide.Server.Refactoring;
 using Ide.Server.Rpc;
 using Ide.Server.Workspace;
@@ -185,7 +186,8 @@ public class RenameTests
         var test = TestCode.Create(
             ("Calc.cs", "public class Calc { public int $$Add(int a, int b) => a + b; }"),
             ("User.cs", "public class User { int Go() => new Calc().Add(1, 2); }"));
-        var rename = new Rename(new Proposals(new WorkspaceState(new ClientNotifications())));
+        var workspace = new WorkspaceState(new ClientNotifications());
+        var rename = new Rename(new Proposals(workspace), new ViewStore(workspace));
 
         var proposal = await rename.ProposeAsync(test.Solution, test.Document("Calc.cs"), await test.SymbolAtMarkerAsync("Calc.cs"), "Sum", CancellationToken.None);
 
@@ -197,7 +199,8 @@ public class RenameTests
     public async Task An_invalid_name_is_refused()
     {
         var test = TestCode.Create("public class $$Calc { }");
-        var rename = new Rename(new Proposals(new WorkspaceState(new ClientNotifications())));
+        var workspace = new WorkspaceState(new ClientNotifications());
+        var rename = new Rename(new Proposals(workspace), new ViewStore(workspace));
 
         var proposal = await rename.ProposeAsync(test.Solution, test.Document("Test.cs"), await test.SymbolAtMarkerAsync(), "1abc", CancellationToken.None);
 

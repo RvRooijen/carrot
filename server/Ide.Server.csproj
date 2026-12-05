@@ -14,8 +14,19 @@
     <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="5.12.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
     <PackageReference Include="StreamJsonRpc" Version="2.26.150" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
     <PackageReference Include="Microsoft.Build.Framework" Version="18.7.1" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="Microsoft.NET.StringTools" Version="18.7.1" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Copied next to the rewritten build of a program that runs with views open. -->
+  <ItemGroup>
+    <ProjectReference Include="..\probe\Ide.Probe.csproj" />
+  </ItemGroup>
+
+  <!-- The API a view gets; also what Claude is told when it makes one. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\app\src\shared\view-api.d.ts" LogicalName="view-api.d.ts" />
   </ItemGroup>
 
 </Project>

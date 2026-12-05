@@ -3,8 +3,8 @@ namespace Ide.Server.Rpc;
 public record OpenWorkspaceRequest(string Path);
 // Path is the .sln/.slnx/.csproj that was opened, which is also what Build builds.
 public record WorkspaceInfo(string Name, string Path, IReadOnlyList<ProjectInfo> Projects, IReadOnlyList<string> Diagnostics);
-// Runnable: it builds an executable, so it can be a run configuration.
-public record ProjectInfo(string Name, string FilePath, string Directory, bool Runnable, IReadOnlyList<string> Files);
+// Runnable: it builds an executable, so it can be a run configuration. References: names of the projects it references.
+public record ProjectInfo(string Name, string FilePath, string Directory, bool Runnable, IReadOnlyList<string> Files, IReadOnlyList<string> References);
 
 public record DocumentRequest(string Path);
 public record UpdateDocumentRequest(string Path, string Text);

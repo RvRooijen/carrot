@@ -3,6 +3,7 @@ using Ide.Server.Common;
 using Ide.Server.Editor;
 using Ide.Server.Triggers;
 using Ide.Server.Refactoring;
+using Ide.Server.Views;
 using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
 
@@ -14,7 +15,8 @@ public sealed class EditorEndpoints(
     SymbolLocator locator,
     IEnumerable<ISymbolAction> actions,
     IEnumerable<ITypingTrigger> triggers,
-    UserRequests requests) : IRpcEndpoint
+    UserRequests requests,
+    ViewStore views) : IRpcEndpoint
 {
     public async Task<SymbolInfo?> GetSymbolAt(PositionRequest request)
     {
@@ -44,6 +46,8 @@ public sealed class EditorEndpoints(
             list.Insert(0, new ActionInfo("move-to-file", $"Move to {Path.GetFileName(newFile)}"));
         if (symbol is INamedTypeSymbol type && await Integration.IsUnusedAsync(found.Project.Solution, type, CancellationToken.None))
             list.Insert(0, new ActionInfo("propose-integration", "Propose integration..."));
+        if (symbol is INamedTypeSymbol { TypeKind: TypeKind.Class } viewed)
+            list.Add(new ActionInfo("create-view", views.Exists(Symbols.Metadata(viewed)) ? "Recreate view..." : "Create view..."));
         return list;
     }
 

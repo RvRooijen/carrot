@@ -1,4 +1,5 @@
 import { setWorkspace } from './commands/buildRun'
+import { setCanvasWorkspace } from './canvas/canvas'
 import { currentPath, openDocument } from './documents'
 import { rpc } from './rpc'
 import { scheduleSolutionRefresh } from './ui/problems'
@@ -27,6 +28,7 @@ async function openWorkspace(folder: string) {
     document.getElementById('workspace-name')!.textContent = workspace.name
     renderSidebar(workspace)
     setWorkspace(workspace)
+    setCanvasWorkspace(workspace)
     await restoreTabs(folder)
     scheduleSolutionRefresh(0)
     setStatus(

@@ -25,7 +25,8 @@ public static class ProjectFiles
                 var files = directory.Length > 0 ? InFolder(directory, projectDirectories) : [];
                 var runnable = p.CompilationOptions?.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication
                     && !IsTestProject(p);
-                return new ProjectInfo(p.Name, p.FilePath ?? "", directory, runnable, documents.Concat(files).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList());
+                var references = p.ProjectReferences.Select(r => solution.GetProject(r.ProjectId)?.Name).OfType<string>().Order().ToList();
+                return new ProjectInfo(p.Name, p.FilePath ?? "", directory, runnable, documents.Concat(files).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList(), references);
             })
             .ToList();
     }

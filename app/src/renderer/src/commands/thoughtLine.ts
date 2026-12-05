@@ -8,9 +8,18 @@ import { watchProgress } from '../ui/progress'
 // to the editor, not the file, so it is put back when you come back to that file.
 
 let running: monaco.editor.IContextKey<boolean> | null = null
+let cancelCurrent: () => void = () => rpc('cancelIntegration', {})
 
-export async function withThoughtLine<T>(path: string, lineNumber: number, start: string, work: () => Promise<T>): Promise<T> {
+// progress: the id of the server's progress for this work; cancel: what Esc does.
+export async function withThoughtLine<T>(
+  path: string,
+  lineNumber: number,
+  start: string,
+  work: () => Promise<T>,
+  options: { progress?: string; cancel?: () => void } = {}
+): Promise<T> {
   register()
+  cancelCurrent = options.cancel ?? (() => rpc('cancelIntegration', {}))
   const model = monaco.editor.getModel(monaco.Uri.file(path))
 
   const node = document.createElement('div')
@@ -51,7 +60,7 @@ export async function withThoughtLine<T>(path: string, lineNumber: number, start
   place()
   const onModel = editor.onDidChangeModel(place)
   running!.set(true)
-  const unwatch = watchProgress('integration', (label) => {
+  const unwatch = watchProgress(options.progress ?? 'integration', (label) => {
     if (label) text.textContent = `✦ ${label}`
   })
   try {
@@ -80,7 +89,7 @@ function register() {
   running = editor.createContextKey('ideClaudeWorking', false)
   editor.addCommand(
     monaco.KeyCode.Escape,
-    () => rpc('cancelIntegration', {}),
+    () => cancelCurrent(),
     'ideClaudeWorking && !suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible && !inSnippetMode && !ideLinkedRename && !editorHasMultipleSelections'
   )
 }

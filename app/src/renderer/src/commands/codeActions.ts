@@ -6,6 +6,7 @@ import { showChangePreview } from '../ui/changePreviewDialog'
 import { askText } from '../ui/inputDialog'
 import { startLinkedRename } from './linkedRename'
 import { withThoughtLine } from './thoughtLine'
+import { showCanvas, viewsChanged } from '../canvas/canvas'
 import { record, type Operation } from './operations'
 import { renderSidebar } from '../ui/sidebar'
 import { isOpen } from '../ui/tabs'
@@ -53,7 +54,24 @@ export async function showSymbolActions() {
       true
     )
   }
+  if (chosen.id === 'create-view') return createView(path, offset, symbol?.name ?? word)
   await runAndApply(chosen.title, () => rpc('runAction', { actionId: chosen.id, path, offset }))
+}
+
+// Create view: Claude reads the class and makes a view of it, in the background; then the canvas shows it.
+async function createView(path: string, offset: number, name: string) {
+  const line = editor.getModel()!.getPositionAt(offset).lineNumber
+  const result = await withThoughtLine(path, line, `Making a view of ${name}`, () => rpc('createView', { path, offset }), {
+    progress: 'view',
+    cancel: () => rpc('cancelView', {})
+  })
+  if (!result.success || !result.view) {
+    setStatus(result.message ?? `No view of ${name}`)
+    return
+  }
+  setStatus(`View of ${name} made: what it traces is rewritten from the next run on`)
+  viewsChanged()
+  await showCanvas(result.view.type)
 }
 
 // A name used before it exists becomes an injected interface with a class behind it, written by Claude.
@@ -153,6 +171,8 @@ async function proposeAndApply(
     operation?.deleted.push(file)
   }
   if (result.workspace) renderSidebar(result.workspace)
+  // A rename takes the views along.
+  viewsChanged()
 
   if (isOpen(path)) await save(path)
   for (const file of result.openFileEdits) await save(file.path)

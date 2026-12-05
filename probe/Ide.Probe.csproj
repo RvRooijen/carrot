@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Loaded into the program the IDE runs, as a startup hook: it sends what the program does to the IDE.
+       net6.0 so it loads into any program from .NET 6 on. -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <RootNamespace>Ide.Probe</RootNamespace>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+</Project>

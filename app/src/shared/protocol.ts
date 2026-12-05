@@ -15,6 +15,8 @@ export interface ProjectInfo {
   // Builds an executable, so it can be a run configuration.
   runnable: boolean
   files: string[]
+  // Names of the projects it references.
+  references: string[]
 }
 
 export interface SymbolInfo {
@@ -324,10 +326,88 @@ export interface ServerApi {
   // options is the JSON of the RunOption list with the chosen values.
   proposeRunProfile(req: { solutionPath: string; name: string; projects: string[]; options: string; sessionId: string | null }): RunProfileProposal
   cancelRunProfileCall(req: Record<string, never>): void
+  getViews(req: Record<string, never>): ViewInfo[]
+  hasViews(req: Record<string, never>): boolean
+  // Claude makes a view of the class at (or around) the offset; it runs in the background.
+  createView(req: { path: string; offset: number }): ViewResult
+  // Claude updates a view whose class changed.
+  updateView(req: { type: string }): ViewResult
+  cancelView(req: Record<string, never>): void
+  deleteView(req: { type: string }): void
+  // What a view asked for when it loaded; traced from the next run on.
+  saveViewManifest(req: ViewManifest): ViewInfo
+  reveal(req: { type: string; member: string | null; find: string | null }): { path: string | null; offset: number }
+  // The build of a project, copied with the views' methods rewritten; inactive when there are no views.
+  prepareRun(req: { projectPath: string }): RunPreparation
   getDiagnostics(req: { path: string }): DiagnosticInfo[]
   // null when a newer request replaced it.
   getSolutionDiagnostics(req: Record<string, never>): DiagnosticInfo[] | null
 }
+
+// A view: a page made for one class, on the canvas. missing: what it traces or filters on that is no longer in the
+// code. recorded: it loaded since it was made, so what it traces is known.
+export interface ViewInfo {
+  type: string
+  name: string
+  project: string | null
+  html: string
+  recorded: boolean
+  traces: string[]
+  missing: string[]
+}
+
+export interface ViewResult {
+  success: boolean
+  message: string | null
+  view: ViewInfo | null
+}
+
+export interface ViewTarget {
+  type: string
+  member: string
+}
+
+export interface ViewManifest {
+  type: string
+  traces: (ViewTarget & { options: Record<string, unknown> })[]
+  within: string[]
+}
+
+// A traced method by the id the events use. emit false: only there for `within` filters.
+export interface ProbeMethod {
+  id: number
+  type: string
+  member: string
+  project: string
+  emit: boolean
+}
+
+export interface RunPreparation {
+  active: boolean
+  message: string | null
+  dll: string | null
+  startupHook: string | null
+  config: string | null
+  methods: ProbeMethod[]
+  warnings: string[]
+}
+
+// An event as Ide.Probe writes it: k is trace, log, exception or http; t is ms since 1970; p the parent call;
+// s the methods (ids) of the calls it is inside of.
+export interface ProbeRawEvent {
+  t: number
+  k: string
+  p?: number
+  s?: number[]
+  [key: string]: unknown
+}
+
+// From the main process to the canvas.
+export type ProbeMessage =
+  | { kind: 'run'; phase: 'start'; runId: string; profile: string; wall: number }
+  | { kind: 'run'; phase: 'exit'; runId: string; exitCode: number | null; wall: number }
+  | { kind: 'methods'; runId: string; project: string; methods: ProbeMethod[] }
+  | { kind: 'events'; runId: string; source: number; project: string; events: ProbeRawEvent[] }
 
 export type RpcMethod = keyof ServerApi
 export type RpcParams<M extends RpcMethod> = Parameters<ServerApi[M]>[0]
@@ -414,6 +494,8 @@ export interface IdeBridge {
   // code is null when the process was killed.
   onProcessExit(listener: (kind: ProcessKind, code: number | null) => void): void
   onServerProgress(listener: (progress: ProgressNotification) => void): void
+  // What the running programs report, for the canvas.
+  onProbeMessages(listener: (messages: ProbeMessage[]) => void): void
   // The mouse's back and forward buttons.
   onNavigate(listener: (direction: 'back' | 'forward') => void): void
   // Closing the window asks which files have unsaved changes, and may ask to save them all.
