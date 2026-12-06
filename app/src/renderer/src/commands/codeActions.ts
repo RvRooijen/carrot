@@ -40,8 +40,7 @@ export async function showSymbolActions() {
   if (!chosen) return
 
   if (chosen.id === 'create-dependency') return createDependency(path, offset, chosen.title)
-  if (chosen.id === 'move-to-file')
-    return proposeAndApply(chosen.title, path, () => rpc('proposeMoveToFile', { path, offset }), undefined, false)
+  if (chosen.id === 'move-to-file') return moveToFile(chosen.title, path, offset)
   if (chosen.id === 'propose-integration') {
     // In the background: the thought line shows what Claude does, the preview comes when it is done.
     const name = symbol?.name ?? word
@@ -114,6 +113,17 @@ export async function rename() {
   await proposeAndApply(`Rename ${symbol.name}`, path, () => rpc('proposeRename', { path, offset, newName }), undefined, false)
 }
 
+// The type goes to a file of its own, which opens at the type.
+async function moveToFile(title: string, path: string, offset: number) {
+  const result = await proposeAndApply(title, path, () => rpc('proposeMoveToFile', { path, offset }), undefined, false)
+  const created = result?.createdFiles[0]
+  if (!created) return
+  const name = created.split(/[\\/]/).pop()!.replace(/\.cs$/i, '')
+  const text = monaco.editor.getModel(monaco.Uri.file(created))?.getValue() ?? ''
+  const declaration = new RegExp(`\\b(class|struct|record|interface|enum)\\s+${name}\\b`).exec(text)
+  await openDocument(created, declaration ? declaration.index + declaration[0].length - name.length : undefined)
+}
+
 // A change across files: worked out first, shown as a preview, and only applied on Apply. Applied, it is one
 // operation, so Ctrl+Z takes it all back; and it is saved, so the disk never holds half of it.
 async function proposeAndApply(
@@ -151,19 +161,28 @@ async function proposeAndApply(
     sourceModel
   )
   if (!result?.success) return
-  const operation = lastOperation as Operation | null
+  // Also when the file it started from did not change, so it can be undone from any file it touched.
+  const operation = (lastOperation as Operation | null) ?? record(title, sourceModel, sourceModel.getAlternativeVersionId())
 
   for (const file of result.openFileEdits) {
     const model = monaco.editor.getModel(monaco.Uri.file(file.path))
     if (!model) continue
     const before = model.getValue()
+    const versionBefore = model.getAlternativeVersionId()
     applyEditsTo(model, file.edits)
-    operation?.others.push({ path: file.path, before, after: model.getValue(), open: true })
+    operation.others.push({
+      path: file.path,
+      before,
+      after: model.getValue(),
+      open: true,
+      model,
+      versions: { before: versionBefore, after: model.getAlternativeVersionId() }
+    })
   }
-  for (const file of result.writtenFiles ?? []) operation?.others.push({ ...file, open: false })
+  for (const file of result.writtenFiles ?? []) operation.others.push({ ...file, open: false })
   for (const file of result.deletedFiles ?? []) {
     forget(file.path)
-    operation?.deleted.push(file)
+    operation.deleted.push(file)
   }
   if (result.workspace) renderSidebar(result.workspace)
   // A rename takes the views along.
@@ -173,12 +192,13 @@ async function proposeAndApply(
   for (const file of result.openFileEdits) await save(file.path)
   for (const created of result.createdFiles) {
     await openInBackground(created)
-    operation?.created.push({ path: created, text: await rpc('getDocumentText', { path: created }) })
+    operation.created.push({ path: created, text: await rpc('getDocumentText', { path: created }) })
   }
 
   // The file you were in got another name (a renamed type): continue in the new one, at the same spot.
   const moved = result.deletedFiles?.some((f) => f.path === path) && result.createdFiles.length === 1
   if (moved) await openDocument(result.createdFiles[0], offset ?? undefined)
+  return result
 }
 
 

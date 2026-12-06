@@ -2390,3 +2390,7 @@ body.canvas-shown #canvas-toggle {
   justify-self: start;
   min-width: 160px;
 }
+
+.confirm-message {
+  margin: 0 0 14px;
+}

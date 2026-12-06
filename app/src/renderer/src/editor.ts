@@ -166,7 +166,9 @@ export function cursorScreenPosition() {
 }
 
 // For a file that is open but not in front: its own undo stack, nothing moves in the editor.
+// As one undo step of its own, so the file's own undo takes exactly these edits back.
 export function applyEditsTo(model: monaco.editor.ITextModel, edits: TextEdit[]) {
+  model.pushStackElement()
   model.pushEditOperations(
     [],
     edits.map((edit) => {
@@ -176,6 +178,7 @@ export function applyEditsTo(model: monaco.editor.ITextModel, edits: TextEdit[])
     }),
     () => null
   )
+  model.pushStackElement()
 }
 
 export function applyEdits(edits: TextEdit[]) {
