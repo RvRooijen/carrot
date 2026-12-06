@@ -45,6 +45,7 @@ static class App
         services.AddSingleton<MethodGenerator>();
         services.AddSingleton<RunProfileAdvisor>();
         services.AddSingleton<Proposals>();
+        services.AddSingleton<RoslynActions>();
         services.AddSingleton<CreateDependency>();
         services.AddSingleton<SafeDelete>();
         services.AddSingleton<Rename>();

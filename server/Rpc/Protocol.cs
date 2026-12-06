@@ -11,7 +11,12 @@ public record UpdateDocumentRequest(string Path, string Text);
 public record PositionRequest(string Path, int Offset);
 
 public record SymbolInfo(string Name, string Kind, string Display, int SpanStart, int SpanLength);
-public record ActionInfo(string Id, string Title);
+// Detail is shown dimmed after the title, like the group a Roslyn action is in.
+public record ActionInfo(string Id, string Title, string? Detail = null);
+// Length is set for a selection.
+public record ActionsRequest(string Path, int Offset, int Length = 0);
+// Keep: to apply; otherwise only for the preview beside the menu.
+public record CodeActionRequest(string Id, bool Keep);
 
 public record RunActionRequest(string ActionId, string Path, int Offset);
 public record TextEdit(int Start, int Length, string NewText);

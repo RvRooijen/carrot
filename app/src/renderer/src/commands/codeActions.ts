@@ -14,7 +14,7 @@ import { isOpen } from '../ui/tabs'
 import { showMethodDialog } from '../ui/methodDialog'
 import { whileRequested } from '../ui/busy'
 import { setStatus } from '../ui/status'
-import type { ActionResult, ChangeProposal, SafeDeleteChoices } from '../../../shared/protocol'
+import type { ActionInfo, ActionResult, ChangeProposal, SafeDeleteChoices } from '../../../shared/protocol'
 
 // Alt+Enter: actions for the selection when there is one, otherwise for the symbol under the cursor.
 export async function showSymbolActions() {
@@ -26,8 +26,7 @@ export async function showSymbolActions() {
   const selection = editor.getSelection()
   if (selection && !selection.isEmpty()) return showSelectionActions(path, selection)
 
-  const symbol = await rpc('getSymbolAt', { path, offset })
-  const actions = await rpc('getActions', { path, offset })
+  const [symbol, actions] = await Promise.all([rpc('getSymbolAt', { path, offset }), rpc('getActions', { path, offset })])
   if (!symbol && actions.length === 0) {
     setStatus('No symbol at cursor')
     return
@@ -35,10 +34,11 @@ export async function showSymbolActions() {
 
   const word = editor.getModel()!.getWordAtPosition(editor.getPosition()!)?.word ?? ''
   const { x, y } = cursorScreenPosition()
-  const chosen = await showActionPopup(x, y, symbol ? `${symbol.kind} ${symbol.name}` : word, actions)
+  const chosen = await showActionPopup(x, y, symbol ? `${symbol.kind} ${symbol.name}` : word, actions, previewOf)
   editor.focus()
   if (!chosen) return
 
+  if (isRoslyn(chosen)) return applyRoslyn(chosen, path)
   if (chosen.id === 'create-dependency') return createDependency(path, offset, chosen.title)
   if (chosen.id === 'move-to-file') return moveToFile(chosen.title, path, offset)
   if (chosen.id === 'propose-integration') {
@@ -203,13 +203,34 @@ async function proposeAndApply(
 
 
 async function showSelectionActions(path: string, selection: monaco.Selection) {
+  const model = editor.getModel()!
+  const start = model.getOffsetAt(selection.getStartPosition())
+  const length = model.getOffsetAt(selection.getEndPosition()) - start
+  const roslyn = await rpc('getActions', { path, offset: start, length })
+
   const { x, y } = cursorScreenPosition()
-  const chosen = await showActionPopup(x, y, 'Selection', [{ id: 'extract-method', title: 'Extract method...' }])
+  const chosen = await showActionPopup(x, y, 'Selection', [{ id: 'extract-method', title: 'Extract method...' }, ...roslyn], previewOf)
   if (!chosen) {
     editor.focus()
     return
   }
+  if (isRoslyn(chosen)) {
+    editor.focus()
+    return applyRoslyn(chosen, path)
+  }
   await extractSelection(path, selection)
+}
+
+// Roslyn's own fixes and refactorings (add using, convert to LINQ, ...): worked out on the server, shown beside
+// the menu while selected, and applied as a whole like the other changes across files.
+const isRoslyn = (action: ActionInfo) => action.id.startsWith('roslyn:')
+
+function previewOf(action: ActionInfo) {
+  return isRoslyn(action) ? rpc('proposeCodeAction', { id: action.id, keep: false }) : null
+}
+
+function applyRoslyn(action: ActionInfo, path: string) {
+  return proposeAndApply(action.title, path, () => rpc('proposeCodeAction', { id: action.id, keep: true }), undefined, false)
 }
 
 // Ctrl+R M: Extract method on the selection, straight to its dialog.

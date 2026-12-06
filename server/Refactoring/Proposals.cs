@@ -27,7 +27,8 @@ public sealed class Proposals(WorkspaceState workspace)
         IReadOnlyList<CleanupSuggestion>? lines = null,
         IReadOnlyList<string>? emptyFiles = null,
         bool removeEmptyFiles = true,
-        Action? onApplied = null)
+        Action? onApplied = null,
+        bool keep = true)
     {
         var changes = after.GetChanges(before).GetProjectChanges().ToList();
 
@@ -48,8 +49,10 @@ public sealed class Proposals(WorkspaceState workspace)
 
         var deleted = changes.SelectMany(p => p.GetRemovedDocuments()).Select(id => before.GetDocument(id)!.FilePath!).ToList();
 
-        var id2 = Interlocked.Increment(ref nextId);
-        pending = new Pending(id2, before, after, source, message, onApplied);
+        // Not kept, it is only to look at (the preview beside Alt+Enter) and leaves the waiting one alone.
+        var id2 = keep ? Interlocked.Increment(ref nextId) : 0;
+        if (keep)
+            pending = new Pending(id2, before, after, source, message, onApplied);
         return new ChangeProposal(true, note, id2, newFiles, changed, deleted, usages, removed, suggestions, lines, emptyFiles, removeEmptyFiles);
     }
 

@@ -345,6 +345,39 @@ main {
   color: #fff;
 }
 
+/* The selected action's change, beside the menu. */
+.action-popup .action-preview {
+  position: absolute;
+  top: -1px;
+  left: calc(100% + 4px);
+  min-width: 320px;
+  max-width: 720px;
+  max-height: 420px;
+  overflow: hidden;
+  padding: 4px 0;
+  background: var(--surface-background);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.action-popup .action-preview.left {
+  left: auto;
+  right: calc(100% + 4px);
+}
+
+.action-popup .action-preview .file {
+  padding: 4px 10px 2px;
+  color: var(--text-muted);
+}
+
+.action-popup .action-preview .diff-line {
+  padding: 0 10px;
+}
+
 .action-popup .empty {
   padding: 4px 10px;
   color: var(--text-muted);

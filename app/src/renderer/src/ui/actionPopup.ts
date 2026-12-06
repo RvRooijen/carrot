@@ -1,4 +1,4 @@
-import type { ActionInfo } from '../../../shared/protocol'
+import type { ActionInfo, ChangeProposal } from '../../../shared/protocol'
 
 let current: HTMLElement | null = null
 
@@ -7,12 +7,14 @@ export function closeActionPopup() {
   current = null
 }
 
-// Resolves with the chosen action, or null when dismissed.
+// Resolves with the chosen action, or null when dismissed. With preview, the selected action's change shows
+// beside the menu, for the actions it gives one for.
 export function showActionPopup(
   x: number,
   y: number,
   title: string,
-  actions: ActionInfo[]
+  actions: ActionInfo[],
+  preview?: (action: ActionInfo) => Promise<ChangeProposal> | null
 ): Promise<ActionInfo | null> {
   closeActionPopup()
 
@@ -55,12 +57,45 @@ export function showActionPopup(
       popup.append(empty)
     }
 
+    const side = document.createElement('div')
+    side.className = 'action-preview'
+    side.hidden = true
+    popup.append(side)
+
+    // Waits a moment, so arrowing through the list does not work out every action on the way.
+    let shown = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    function showPreview(action: ActionInfo) {
+      const asked = ++shown
+      clearTimeout(timer)
+      if (!preview) return
+      timer = setTimeout(async () => {
+        const request = preview(action)
+        if (!request) {
+          side.hidden = true
+          return
+        }
+        const proposal = await request.catch(() => null)
+        if (asked !== shown || !current) return
+        if (!proposal?.success) {
+          side.hidden = true
+          return
+        }
+        renderPreview(side, proposal)
+        side.hidden = false
+        side.classList.remove('left')
+        if (side.getBoundingClientRect().right > window.innerWidth) side.classList.add('left')
+      }, 120)
+    }
+
     function select(index: number) {
       selected = index
       items.forEach((item, i) => item.classList.toggle('selected', i === index))
+      if (actions[index]) showPreview(actions[index])
     }
 
     function finish(action: ActionInfo | null) {
+      clearTimeout(timer)
       popup.removeEventListener('focusout', onBlur)
       closeActionPopup()
       resolve(action)
@@ -87,4 +122,37 @@ export function showActionPopup(
     current = popup
     popup.focus()
   })
+}
+
+// The lines that change per file, with the file names when it is more than one.
+function renderPreview(side: HTMLElement, proposal: ChangeProposal) {
+  side.replaceChildren()
+  const name = (path: string) => path.split(/[\\/]/).pop()!
+  const several = proposal.changes.length + proposal.newFiles.length + proposal.deletedFiles.length > 1
+
+  const heading = (text: string) => {
+    if (!several) return
+    const element = document.createElement('div')
+    element.className = 'file'
+    element.textContent = text
+    side.append(element)
+  }
+  const line = (kind: string, text: string) => {
+    const row = document.createElement('div')
+    row.className = `diff-line ${kind}`
+    row.textContent = text.replace(/\t/g, '    ')
+    side.append(row)
+  }
+
+  for (const change of proposal.changes) {
+    heading(name(change.path))
+    for (const l of change.lines) {
+      line({ ' ': 'same', '-': 'removed', '+': 'added', '~': 'skipped' }[l.kind], l.kind === '~' ? '⋯' : `${l.kind} ${l.text}`)
+    }
+  }
+  for (const file of proposal.newFiles) {
+    heading(`New  ${name(file.path)}`)
+    for (const l of file.text.replace(/\s+$/, '').split(/\r?\n/)) line('added', `+ ${l}`)
+  }
+  for (const path of proposal.deletedFiles) heading(`Deleted  ${name(path)}`)
 }

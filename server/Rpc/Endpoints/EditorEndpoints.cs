@@ -6,6 +6,7 @@ using Ide.Server.Refactoring;
 using Ide.Server.Views;
 using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Ide.Server.Rpc.Endpoints;
 
@@ -16,7 +17,8 @@ public sealed class EditorEndpoints(
     IEnumerable<ISymbolAction> actions,
     IEnumerable<ITypingTrigger> triggers,
     UserRequests requests,
-    ViewStore views) : IRpcEndpoint
+    ViewStore views,
+    RoslynActions roslynActions) : IRpcEndpoint
 {
     public async Task<SymbolInfo?> GetSymbolAt(PositionRequest request)
     {
@@ -31,13 +33,24 @@ public sealed class EditorEndpoints(
             span.Length);
     }
 
-    public async Task<IReadOnlyList<ActionInfo>> GetActions(PositionRequest request)
+    // Roslyn's fixes for what is wrong here first, then ours, then Roslyn's refactorings.
+    public async Task<IReadOnlyList<ActionInfo>> GetActions(ActionsRequest request)
     {
-        if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (found, symbol, _))
+        var document = workspace.TryGetDocument(request.Path);
+        if (document == null)
+            return [];
+
+        var roslyn = await roslynActions.ListAsync(document, new TextSpan(request.Offset, request.Length), CancellationToken.None);
+        var own = request.Length > 0 ? [] : await OwnActionsAsync(document, request.Path, request.Offset);
+        return [.. roslyn.Fixes, .. own, .. roslyn.Refactorings];
+    }
+
+    async Task<IReadOnlyList<ActionInfo>> OwnActionsAsync(Document document, string path, int offset)
+    {
+        if (await locator.SymbolAtAsync(path, offset) is not var (found, symbol, _))
         {
             // Nothing bound here: maybe a dependency that is used before it exists.
-            var document = workspace.TryGetDocument(request.Path);
-            var target = document == null ? null : await DependencyTarget.FindAsync(document, request.Offset, CancellationToken.None);
+            var target = await DependencyTarget.FindAsync(document, offset, CancellationToken.None);
             return target == null ? [] : [new ActionInfo("create-dependency", $"Create dependency {target.SuggestedInterface}...")];
         }
 
@@ -49,6 +62,19 @@ public sealed class EditorEndpoints(
         if (symbol is INamedTypeSymbol { TypeKind: TypeKind.Class } viewed)
             list.Add(new ActionInfo("create-view", views.Exists(Symbols.Metadata(viewed)) ? "Recreate view..." : "Create view..."));
         return list;
+    }
+
+    public async Task<ChangeProposal> ProposeCodeAction(CodeActionRequest request)
+    {
+        try
+        {
+            return await roslynActions.ProposeAsync(request.Id, request.Keep, CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return Proposals.Refused(e.Message);
+        }
     }
 
     public async Task<ActionResult> RunAction(RunActionRequest request)

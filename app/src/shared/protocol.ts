@@ -276,7 +276,10 @@ export interface ServerApi {
   updateDocument(req: { path: string; text: string }): void
   saveDocument(req: { path: string }): void
   getSymbolAt(req: { path: string; offset: number }): SymbolInfo | null
-  getActions(req: { path: string; offset: number }): ActionInfo[]
+  // length: of the selection, for its actions.
+  getActions(req: { path: string; offset: number; length?: number }): ActionInfo[]
+  // A Roslyn action from getActions as a proposal; keep false only to look at, beside the menu.
+  proposeCodeAction(req: { id: string; keep: boolean }): ChangeProposal
   // Cancels the action the person is waiting on (runAction, generateMethod, createDependency).
   cancelUserRequest(req: Record<string, never>): void
   getClassifications(req: { path: string }): ClassificationResult
