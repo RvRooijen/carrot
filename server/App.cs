@@ -5,13 +5,11 @@ using Ide.Server.Completion;
 using Ide.Server.Generate;
 using Ide.Server.Implementation;
 using Ide.Server.Navigation;
-using Ide.Server.Probes;
 using Ide.Server.Refactoring;
 using Ide.Server.Rpc;
 using Ide.Server.Rpc.Endpoints;
 using Ide.Server.RunProfiles;
 using Ide.Server.Triggers;
-using Ide.Server.Views;
 using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,9 +49,6 @@ static class App
         services.AddSingleton<Rename>();
         services.AddSingleton<MoveToFile>();
         services.AddSingleton<Integration>();
-        services.AddSingleton<ViewStore>();
-        services.AddSingleton<ViewMaker>();
-        services.AddSingleton<RunPreparer>();
 
         // The Alt+Enter menu: every registered action, filtered per symbol.
         services.AddSingleton<ISymbolAction, ImplementFromSignatureAction>();
@@ -71,7 +66,6 @@ static class App
         services.AddSingleton<IRpcEndpoint, CompletionEndpoints>();
         services.AddSingleton<IRpcEndpoint, ProblemsEndpoints>();
         services.AddSingleton<IRpcEndpoint, RunProfileEndpoints>();
-        services.AddSingleton<IRpcEndpoint, ViewEndpoints>();
         services.AddSingleton<RpcServer>();
 
         return services;

@@ -1,11 +1,11 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import { dirname } from 'node:path'
-import { build, run, runProfile, setViewHooks, stop, stopAll, tryRunProfile } from './processes'
+import { build, run, runProfile, stop, stopAll, tryRunProfile } from './processes'
 import { readProfiles, writeProfiles } from './runProfiles'
 import { startServer, type Server } from './server'
 import { readSettings, updateSettings } from './settings'
-import type { RunPreparation, RunProfile } from '../shared/protocol'
+import type { RunProfile } from '../shared/protocol'
 
 let server: Server
 let mainWindow: BrowserWindow | null = null
@@ -83,11 +83,6 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('rpc', (_event, method: string, params: unknown) => server.request(method, params))
-
-  setViewHooks({
-    hasViews: () => server.request('hasViews', {}) as Promise<boolean>,
-    prepare: (projectPath) => server.request('prepareRun', { projectPath }) as Promise<RunPreparation>
-  })
 
   ipcMain.handle('openProject', async () => {
     const result = await dialog.showOpenDialog({

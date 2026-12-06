@@ -1,4 +1,3 @@
-using Ide.Server.Views;
 using Ide.Server.Refactoring;
 using Ide.Server.Rpc;
 using Ide.Server.Workspace;
@@ -187,7 +186,7 @@ public class RenameTests
             ("Calc.cs", "public class Calc { public int $$Add(int a, int b) => a + b; }"),
             ("User.cs", "public class User { int Go() => new Calc().Add(1, 2); }"));
         var workspace = new WorkspaceState(new ClientNotifications());
-        var rename = new Rename(new Proposals(workspace), new ViewStore(workspace));
+        var rename = new Rename(new Proposals(workspace));
 
         var proposal = await rename.ProposeAsync(test.Solution, test.Document("Calc.cs"), await test.SymbolAtMarkerAsync("Calc.cs"), "Sum", CancellationToken.None);
 
@@ -200,7 +199,7 @@ public class RenameTests
     {
         var test = TestCode.Create("public class $$Calc { }");
         var workspace = new WorkspaceState(new ClientNotifications());
-        var rename = new Rename(new Proposals(workspace), new ViewStore(workspace));
+        var rename = new Rename(new Proposals(workspace));
 
         var proposal = await rename.ProposeAsync(test.Solution, test.Document("Test.cs"), await test.SymbolAtMarkerAsync(), "1abc", CancellationToken.None);
 

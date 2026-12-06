@@ -4,7 +4,6 @@ import { rpc } from '../rpc'
 import { onSettingsChanged, settings } from '../settings'
 import { toggle } from '../ui/bottomPanel'
 import { isModalOpen } from '../ui/modal'
-import { toggleCanvas } from '../pages'
 import { toggleProblems } from '../ui/problems'
 import { showSearch } from '../ui/searchPopup'
 import { showFind } from '../ui/findPopup'
@@ -75,7 +74,6 @@ export const commands: Command[] = [
   { id: 'ide.run', label: 'Run', scope: 'global', keys: ['Shift+F10'], run: run },
   { id: 'ide.stop', label: 'Stop', scope: 'global', keys: ['Ctrl+F2'], run: stop },
   { id: 'ide.runPanel', label: 'Show run panel', scope: 'global', keys: ['Alt+4'], run: () => toggle('run') },
-  { id: 'ide.canvas', label: 'Show canvas', scope: 'global', keys: ['Alt+5'], run: () => toggleCanvas() },
   { id: 'ide.problems', label: 'Show problems', scope: 'global', keys: ['Alt+6'], run: toggleProblems },
   { id: 'ide.settings', label: 'Settings', scope: 'global', keys: ['Ctrl+Alt+S'], run: showSettings }
 ]

@@ -1,12 +1,10 @@
 import { setWorkspace } from './commands/buildRun'
-import { setCanvasWorkspace } from './canvas/canvas'
 import { closeAll, openDocument, saveAll } from './documents'
 import { rpc } from './rpc'
 import { scheduleSolutionRefresh } from './ui/problems'
 import { renderSidebar } from './ui/sidebar'
 import { setStatus } from './ui/status'
 import { activeTab, dirtyPaths, openPaths } from './ui/tabs'
-import { isPage, openPageById } from './pages'
 
 let workspaceFolder: string | null = null
 
@@ -34,7 +32,6 @@ async function openWorkspace(folder: string) {
     document.getElementById('workspace-name')!.textContent = workspace.name
     renderSidebar(workspace)
     setWorkspace(workspace)
-    setCanvasWorkspace(workspace)
     await restoreTabs(folder)
     scheduleSolutionRefresh(0)
     setStatus(
@@ -57,13 +54,12 @@ async function restoreTabs(folder: string) {
   const saved = JSON.parse(localStorage.getItem(`tabs:${folder}`) ?? 'null') as { open: string[]; active: string | null } | null
   if (!saved) return
 
-  const open = (path: string) => (isPage(path) ? openPageById(path) : openDocument(path))
   for (const path of saved.open) {
     try {
-      await open(path)
+      await openDocument(path)
     } catch {
       // Gone since last time.
     }
   }
-  if (saved.active && openPaths().includes(saved.active)) await open(saved.active)
+  if (saved.active && openPaths().includes(saved.active)) await openDocument(saved.active)
 }

@@ -10,7 +10,5 @@
     "skipLibCheck": true,
     "isolatedModules": true
   },
-  "include": ["src", "electron.vite.config.ts"],
-  // The API as a view sees it (a global `ide` in its iframe), not part of the app.
-  "exclude": ["src/shared/view-api.d.ts"]
+  "include": ["src", "electron.vite.config.ts"]
 }

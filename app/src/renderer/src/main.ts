@@ -1,6 +1,4 @@
 import { initBuildRun } from './commands/buildRun'
-import { initCanvas } from './canvas/canvas'
-import { initRouter } from './canvas/router'
 import { showExplorerMenu } from './commands/explorerMenu'
 import { registerCompletion, registerSignatureHelp } from './commands/completion'
 import { initHistory } from './commands/history'
@@ -19,19 +17,15 @@ import { endProgress, reportProgress } from './ui/progress'
 import { initSplitters } from './ui/splitters'
 import { dirtyPaths, initTabs } from './ui/tabs'
 import { openLastWorkspace, openProject, saveTabs } from './workspace'
-import { isPage, openPageById, toggleCanvas } from './pages'
 import './symbolStatus'
 
 // Entry point: connects the modules to each other, nothing else.
 
 initDocuments({ onOpened: saveTabs })
 initSidebar({ onOpen: (path, preview) => openDocument(path, undefined, preview), onContextMenu: showExplorerMenu })
-initTabs({ onActivate: (path) => (isPage(path) ? openPageById(path) : openDocument(path)), onClose: tabClosed, onReorder: saveTabs })
+initTabs({ onActivate: (path) => openDocument(path), onClose: tabClosed, onReorder: saveTabs })
 initProblems((path, offset) => openDocument(path, offset))
 initBuildRun()
-initRouter()
-initCanvas()
-document.getElementById('canvas-toggle')!.onclick = () => toggleCanvas()
 registerKeybindings()
 initHistory()
 registerHover()

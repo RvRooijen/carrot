@@ -18,7 +18,7 @@ public sealed class WorkspaceState(ClientNotifications notifications)
     // The .sln/.slnx/.csproj that was opened.
     string? target;
 
-    // The folder of what was opened: where .ide (run profiles, views) is.
+    // The folder of what was opened: where .ide (run profiles) is.
     public string? Folder => target == null ? null : Path.GetDirectoryName(target);
 
     public async Task<WorkspaceInfo> OpenAsync(string path)

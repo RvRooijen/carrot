@@ -6,8 +6,6 @@ import { showChangePreview } from '../ui/changePreviewDialog'
 import { askText } from '../ui/inputDialog'
 import { startLinkedRename } from './linkedRename'
 import { withThoughtLine } from './thoughtLine'
-import { viewsChanged } from '../canvas/views'
-import { makeView } from '../canvas/viewMaking'
 import { record, type Operation } from './operations'
 import { renderSidebar } from '../ui/sidebar'
 import { isOpen } from '../ui/tabs'
@@ -54,18 +52,7 @@ export async function showSymbolActions() {
       true
     )
   }
-  if (chosen.id === 'create-view') return createView(path, offset)
   await runAndApply(chosen.title, () => rpc('runAction', { actionId: chosen.id, path, offset }))
-}
-
-// Create view: Claude reads the class and makes a view of it, in the background, in the tab of the view.
-async function createView(path: string, offset: number) {
-  const target = await rpc('getViewTarget', { path, offset })
-  if (!target) {
-    setStatus('Views are made of classes')
-    return
-  }
-  await makeView(path, offset, target.type, target.name)
 }
 
 // A name used before it exists becomes an injected interface with a class behind it, written by Claude.
@@ -185,8 +172,6 @@ async function proposeAndApply(
     operation.deleted.push(file)
   }
   if (result.workspace) renderSidebar(result.workspace)
-  // A rename takes the views along.
-  viewsChanged()
 
   if (isOpen(path)) await save(path)
   for (const file of result.openFileEdits) await save(file.path)

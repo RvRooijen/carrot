@@ -9,7 +9,7 @@ namespace Ide.Server.Refactoring;
 // applied. Added documents become new files, removed ones are deleted. One proposal waits at a time.
 public sealed class Proposals(WorkspaceState workspace)
 {
-    sealed record Pending(int Id, Solution Before, Solution After, DocumentId? Source, string Message, Action? OnApplied);
+    sealed record Pending(int Id, Solution Before, Solution After, DocumentId? Source, string Message);
 
     Pending? pending;
     int nextId;
@@ -27,7 +27,6 @@ public sealed class Proposals(WorkspaceState workspace)
         IReadOnlyList<CleanupSuggestion>? lines = null,
         IReadOnlyList<string>? emptyFiles = null,
         bool removeEmptyFiles = true,
-        Action? onApplied = null,
         bool keep = true)
     {
         var changes = after.GetChanges(before).GetProjectChanges().ToList();
@@ -52,7 +51,7 @@ public sealed class Proposals(WorkspaceState workspace)
         // Not kept, it is only to look at (the preview beside Alt+Enter) and leaves the waiting one alone.
         var id2 = keep ? Interlocked.Increment(ref nextId) : 0;
         if (keep)
-            pending = new Pending(id2, before, after, source, message, onApplied);
+            pending = new Pending(id2, before, after, source, message);
         return new ChangeProposal(true, note, id2, newFiles, changed, deleted, usages, removed, suggestions, lines, emptyFiles, removeEmptyFiles);
     }
 
@@ -129,14 +128,6 @@ public sealed class Proposals(WorkspaceState workspace)
             ? await Formatting.EditsAsync(sourceAfter, proposal.Before.GetDocument(source)!, CancellationToken.None)
             : [];
         workspace.Replace(proposal.After);
-        try
-        {
-            found.OnApplied?.Invoke();
-        }
-        catch (Exception e)
-        {
-            Console.Error.WriteLine(e);
-        }
         return new MultiFileResult(true, proposal.Message, edits, openFileEdits, created, workspace.Describe(), writtenFiles, deleted);
     }
 

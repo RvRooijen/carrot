@@ -20,7 +20,6 @@ const bridge: IdeBridge = {
   onProcessOutput: (listener) => ipcRenderer.on('process:output', (_event, kind, text) => listener(kind, text)),
   onProcessExit: (listener) => ipcRenderer.on('process:exit', (_event, kind, code) => listener(kind, code)),
   onServerProgress: (listener) => ipcRenderer.on('server:progress', (_event, progress) => listener(progress)),
-  onProbeMessages: (listener) => ipcRenderer.on('probe:messages', (_event, messages) => listener(messages)),
   onNavigate: (listener) => ipcRenderer.on('navigate', (_event, direction) => listener(direction)),
   onCloseRequested: (dirtyPaths, saveAll) => {
     ipcRenderer.on('app:query-dirty', () => ipcRenderer.send('app:dirty', dirtyPaths()))

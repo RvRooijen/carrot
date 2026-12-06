@@ -6,8 +6,6 @@ import { renderSidebar, type ExplorerNode } from '../ui/sidebar'
 import { setStatus } from '../ui/status'
 import { isOpen } from '../ui/tabs'
 import { buildPath, isRunnable, runProject } from './buildRun'
-import { makeView } from '../canvas/viewMaking'
-import { openView } from '../pages'
 
 // Right click in the solution explorer.
 export async function showExplorerMenu(node: ExplorerNode, x: number, y: number) {
@@ -17,7 +15,6 @@ export async function showExplorerMenu(node: ExplorerNode, x: number, y: number)
     node.kind === 'file'
       ? [
           { label: 'Open', run: () => openDocument(node.path) },
-          ...(await viewItems(node.path)),
           'separator',
           ...common,
           'separator',
@@ -36,26 +33,6 @@ export async function showExplorerMenu(node: ExplorerNode, x: number, y: number)
           : common
 
   showContextMenu(x, y, items)
-}
-
-// Per class in the file: open its view in a tab, or let Claude make one.
-async function viewItems(path: string): Promise<MenuItem[]> {
-  if (!path.toLowerCase().endsWith('.cs')) return []
-  const classes = await rpc('getFileClasses', { path }).catch(() => [])
-  if (!classes.length) return []
-
-  const withView = classes.filter((c) => c.hasView)
-  return [
-    'separator',
-    { label: 'Open view', items: withView.map((c) => ({ label: c.name, run: () => openView(c.type) })) },
-    {
-      label: 'Create view',
-      items: classes.map((c) => ({
-        label: c.hasView ? `${c.name} (recreate)` : c.name,
-        run: () => makeView(path, c.offset, c.type, c.name)
-      }))
-    }
-  ]
 }
 
 async function rename(node: ExplorerNode) {
