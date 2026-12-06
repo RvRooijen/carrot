@@ -186,6 +186,8 @@ export interface CompletionEntry {
   filterText: string
   sortText: string
   preselect: boolean
+  // Typing one of these accepts the item first; null when only Enter and Tab do.
+  commitCharacters: string | null
 }
 
 // All items replace the same span; listId and an item's index ask for its details.

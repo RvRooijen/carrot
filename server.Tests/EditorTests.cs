@@ -46,6 +46,78 @@ public class EditorTests
     }
 
     [Fact]
+    public async Task Completing_an_extension_method_from_another_namespace_adds_its_using()
+    {
+        var test = TestCode.Create("""
+            class C
+            {
+                void M(System.Collections.Generic.List<int> numbers) { numbers.Wher$$ }
+            }
+            """);
+        var completions = new Completions();
+
+        var list = await completions.GetAsync(test.Document("Test.cs"), test.Marker("Test.cs"), null, CancellationToken.None);
+        var index = list.Items.ToList().FindIndex(i => i.Label == "Where");
+        Assert.True(index >= 0);
+        var details = await completions.DetailsAsync(list.ListId, index, CancellationToken.None);
+
+        Assert.Contains(details.AdditionalEdits, e => e.NewText.Contains("using System.Linq;"));
+    }
+
+    [Fact]
+    public async Task A_space_after_new_lists_the_type_that_fits()
+    {
+        var test = TestCode.Create("""
+            class Repository { }
+            class C
+            {
+                void M() { Repository repository = new $$ }
+            }
+            """);
+
+        var list = await new Completions().GetAsync(test.Document("Test.cs"), test.Marker("Test.cs"), " ", CancellationToken.None);
+
+        Assert.Contains(list.Items, i => i.Label == "Repository" && i.Preselect);
+    }
+
+    [Fact]
+    public async Task A_space_between_statements_opens_no_list()
+    {
+        var test = TestCode.Create("""
+            class C
+            {
+                void M() { var x = 1; $$ }
+            }
+            """);
+
+        var list = await new Completions().GetAsync(test.Document("Test.cs"), test.Marker("Test.cs"), " ", CancellationToken.None);
+
+        Assert.Empty(list.Items);
+    }
+
+    [Fact]
+    public async Task Members_commit_on_punctuation_but_names_for_something_new_do_not()
+    {
+        var test = TestCode.Create(
+            ("Member.cs", """
+                class Store { public int Find(int id) => id; }
+                class C { void M(Store store) { store.$$ } }
+                """),
+            ("Name.cs", """
+                class Repository { }
+                class D { void M() { Repository rep$$ } }
+                """));
+        var completions = new Completions();
+
+        var members = await completions.GetAsync(test.Document("Member.cs"), test.Marker("Member.cs"), ".", CancellationToken.None);
+        var names = await completions.GetAsync(test.Document("Name.cs"), test.Marker("Name.cs"), null, CancellationToken.None);
+
+        Assert.Equal(".,;()[]", members.Items.Single(i => i.Label == "Find").CommitCharacters);
+        Assert.NotEmpty(names.Items);
+        Assert.All(names.Items, i => Assert.Null(i.CommitCharacters));
+    }
+
+    [Fact]
     public async Task Signature_help_picks_the_overload_the_typed_arguments_fit()
     {
         var test = TestCode.Create("""

@@ -26,11 +26,20 @@ public sealed class Completions
         var trigger = triggerCharacter is { Length: 1 }
             ? CompletionTrigger.CreateInsertionTrigger(triggerCharacter[0])
             : CompletionTrigger.Invoke;
+
+        // The editor asks on every character that might open a list (a space after `new`, `<` in a doc comment);
+        // Roslyn knows whether one does here.
+        if (trigger.Kind == CompletionTriggerKind.Insertion
+            && !service.ShouldTriggerCompletion(await document.GetTextAsync(cancellationToken), offset, trigger))
+            return new CompletionList(0, offset, 0, []);
+
         var list = await service.GetCompletionsAsync(document, offset, trigger, cancellationToken: cancellationToken);
 
         var id = Interlocked.Increment(ref nextId);
         last = new Kept(id, document, list);
 
+        // A list that only suggests (the name of a new variable, a lambda parameter) is no reason to replace what is typed.
+        var suggesting = list.SuggestionModeItem != null;
         var items = list.ItemsList.Select(item => new CompletionEntry(
             item.DisplayTextPrefix + item.DisplayText,
             item.DisplayTextSuffix.Length > 0 ? item.DisplayTextSuffix : null,
@@ -38,7 +47,8 @@ public sealed class Completions
             Kind(item.Tags),
             item.FilterText,
             item.SortText,
-            item.Rules.MatchPriority > MatchPriority.Default)).ToList();
+            item.Rules.MatchPriority > MatchPriority.Default,
+            suggesting ? null : CommitCharacters(item))).ToList();
 
         return new CompletionList(id, list.Span.Start, list.Span.Length, items);
     }
@@ -67,6 +77,23 @@ public sealed class Completions
         }
 
         return new CompletionDetails(description?.Text, insertText, additional);
+    }
+
+    // Fewer than Visual Studio: no space and no operators, those too often end a name that is not in the list.
+    const string DefaultCommitCharacters = ".,;()[]";
+
+    static string? CommitCharacters(CompletionItem item)
+    {
+        if (item.Rules.SelectionBehavior == CompletionItemSelectionBehavior.SoftSelection || item.Tags.Contains(WellKnownTags.Snippet))
+            return null;
+
+        var characters = DefaultCommitCharacters;
+        foreach (var rule in item.Rules.CommitCharacterRules)
+        {
+            if (rule.Kind is CharacterSetModificationKind.Remove or CharacterSetModificationKind.Replace)
+                characters = string.Concat(characters.Where(c => rule.Kind == CharacterSetModificationKind.Remove ? !rule.Characters.Contains(c) : rule.Characters.Contains(c)));
+        }
+        return characters.Length > 0 ? characters : null;
     }
 
     // A change can reach a little beyond the span (an override that also replaces the modifier before it);

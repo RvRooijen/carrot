@@ -27,14 +27,26 @@ const kinds: Record<string, monaco.languages.CompletionItemKind> = {
   text: monaco.languages.CompletionItemKind.Text
 }
 
+type SuggestController = {
+  widget?: {
+    value?: {
+      _setDetailsVisible?: (visible: boolean) => void
+      toggleDetails?: () => void
+      getFocusedItem?: () => { item: { completion: monaco.languages.CompletionItem } } | undefined
+    }
+  }
+  acceptSelectedSuggestion(keepAlternativeSuggestions: boolean, alternativeOverwrite: boolean): void
+}
+
+function suggestController() {
+  return editor.getContribution('editor.contrib.suggestController') as unknown as SuggestController | null
+}
+
 // The documentation of the selected item is always shown. Monaco hides it until asked for with Ctrl+Space and
 // has no option for that, so it is set through the widget, and the widget can no longer hide it. The close
 // button and the "read more" arrow are gone too (style.css).
 function showDetailsByDefault() {
-  const controller = editor.getContribution('editor.contrib.suggestController') as unknown as {
-    widget?: { value?: { _setDetailsVisible?: (visible: boolean) => void; toggleDetails?: () => void } }
-  } | null
-  const widget = controller?.widget?.value
+  const widget = suggestController()?.widget?.value
   widget?._setDetailsVisible?.(true)
   if (widget) widget.toggleDetails = () => widget._setDetailsVisible?.(true)
 }
@@ -43,12 +55,43 @@ interface Item extends monaco.languages.CompletionItem {
   listId: number
   index: number
   model: monaco.editor.ITextModel
+  commit: string | null
+  name: string
+}
+
+// Characters that may open a list; Roslyn decides whether one does here (a space after `new`, `<` in a doc
+// comment, `{` of an object initializer).
+const triggerCharacters = ['.', ' ', '<', '#', '(', '[', ',', ':', '>', '{']
+
+// Typing a commit character accepts the selected item and is then typed itself. Monaco's own commit characters
+// would put it inside the parentheses of a method (`Find(;)`), so they are handled here: `(` and what passes a
+// method group get the bare name, `;` and `.` a call.
+function acceptOnCommitCharacters() {
+  const controller = suggestController()
+  const typing = editor as unknown as { onWillType(listener: (text: string) => void): monaco.IDisposable }
+  typing.onWillType((text) => {
+    const item = controller?.widget?.value?.getFocusedItem?.()?.item.completion as Item | undefined
+    const character = text[text.length - 1]
+    if (!controller || !item?.commit?.includes(character)) return
+
+    // Nothing typed since the list opened: the character is meant for the code, not for the list.
+    const position = editor.getPosition()
+    const range = item.range as monaco.IRange
+    if (!position || position.lineNumber !== range.startLineNumber || position.column <= range.startColumn) return
+
+    if (item.insertText === `${escapeSnippet(item.name)}($0)`) {
+      item.insertText = character === ';' || character === '.' ? `${escapeSnippet(item.name)}()` : escapeSnippet(item.name)
+      item.command = undefined
+    }
+    controller.acceptSelectedSuggestion(false, false)
+  })
 }
 
 export function registerCompletion() {
   showDetailsByDefault()
+  acceptOnCommitCharacters()
   monaco.languages.registerCompletionItemProvider('csharp', {
-    triggerCharacters: ['.'],
+    triggerCharacters,
 
     async provideCompletionItems(model, position, context) {
       const path = pathOf(model.uri)
@@ -78,8 +121,12 @@ export function registerCompletion() {
         range,
         listId: list.listId,
         index,
-        model
+        model,
+        commit: entry.commitCharacters,
+        name: entry.label
       }))
+      if (trigger !== null && trigger !== '.') return { suggestions }
+
       // Live templates that fit here go in the same list.
       const word = model.getWordUntilPosition(position)
       const templateRange = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, position.column)

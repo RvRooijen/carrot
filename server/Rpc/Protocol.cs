@@ -151,7 +151,8 @@ public record CompletionRequest(string Path, int Offset, string? TriggerCharacte
 // code) or "none"; TypeName is the type it is in.
 public record CompletionList(int ListId, int SpanStart, int SpanLength, IReadOnlyList<CompletionEntry> Items, string Context = "none", string? TypeName = null);
 public record TemplateContext(string Context, string? TypeName);
-public record CompletionEntry(string Label, string? LabelSuffix, string? Description, string Kind, string FilterText, string SortText, bool Preselect);
+// CommitCharacters accept the item when typed, after which the character is typed too; null when only Enter and Tab do.
+public record CompletionEntry(string Label, string? LabelSuffix, string? Description, string Kind, string FilterText, string SortText, bool Preselect, string? CommitCharacters);
 public record CompletionDetailsRequest(int ListId, int Index);
 // The full text change of the item, with what else it changes (a using directive) as AdditionalEdits.
 public record CompletionDetails(string? Documentation, string? InsertText, IReadOnlyList<TextEdit> AdditionalEdits);
