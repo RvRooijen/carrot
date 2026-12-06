@@ -43,6 +43,9 @@ public sealed class ClaudeCli(ClaudeOptions options)
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
+            // The person's own CLAUDE.md (language, "discuss before you write code", ...) is not for these calls: they
+            // expect an answer in a fixed form.
+            start.Environment["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1";
 
             // The prompt goes over stdin: a command line on Windows holds at most 32,767 characters.
             var args = new List<string>

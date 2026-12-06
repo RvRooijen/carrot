@@ -1,44 +1,99 @@
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
+import { onSettingsChanged, settings, themeValue } from './settings'
 import type { TextEdit } from '../../shared/protocol'
 
 self.MonacoEnvironment = {
   getWorker: () => new EditorWorker()
 }
 
-// Every Monaco editor in the app uses these, so its scrollbars look like the rest (see the variables in style.css).
-const css = getComputedStyle(document.documentElement)
-const variable = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
-const scrollbarSize = parseInt(variable('--scrollbar-size', '10px'))
+// Every Monaco editor in the app takes its colors from the theme variables in style.css, so it looks like the
+// rest, and follows Settings.
+function defineTheme() {
+  const color = (name: string) => monacoColor(themeValue(name))
+  const rule = (token: string, name: string) => ({ token, foreground: color(name).slice(1, 7) })
+  monaco.editor.defineTheme('ide-dark', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [
+      rule('', '--editor-foreground'),
+      rule('keyword', '--syntax-keyword'),
+      rule('string', '--syntax-string'),
+      rule('number', '--syntax-number'),
+      rule('comment', '--syntax-comment')
+    ],
+    colors: {
+      'editor.background': color('--editor-background'),
+      'editor.foreground': color('--editor-foreground'),
+      'editor.selectionBackground': color('--editor-selection'),
+      'editor.lineHighlightBackground': color('--editor-line-highlight'),
+      'editor.lineHighlightBorder': color('--editor-line-highlight'),
+      'editorLineNumber.foreground': color('--editor-line-numbers'),
+      'editorGutter.background': color('--editor-background'),
+      'scrollbar.shadow': '#00000000',
+      'scrollbarSlider.background': color('--scrollbar-thumb'),
+      'scrollbarSlider.hoverBackground': color('--scrollbar-thumb-hover'),
+      'scrollbarSlider.activeBackground': color('--scrollbar-thumb-active')
+    }
+  })
+}
 
-monaco.editor.defineTheme('ide-dark', {
-  base: 'vs-dark',
-  inherit: true,
-  rules: [],
-  colors: {
-    'scrollbar.shadow': '#00000000',
-    'scrollbarSlider.background': variable('--scrollbar-thumb', '#ffffff26'),
-    'scrollbarSlider.hoverBackground': variable('--scrollbar-thumb-hover', '#ffffff40'),
-    'scrollbarSlider.activeBackground': variable('--scrollbar-thumb-active', '#ffffff55')
+// Monaco takes #rrggbb or #rrggbbaa only.
+function monacoColor(value: string) {
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])([0-9a-f])?$/i.exec(value)
+  if (short) return '#' + short.slice(1).filter(Boolean).map((c) => c + c).join('')
+  return /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value) ? value : '#ff00ff'
+}
+
+// What Settings > Editor changes, for every editor.
+function userOptions(): monaco.editor.IEditorOptions {
+  const e = settings().editor
+  const scrollbarSize = parseInt(themeValue('--scrollbar-size')) || 10
+  return {
+    fontFamily: e.fontFamily,
+    fontSize: e.fontSize,
+    lineHeight: e.lineHeight,
+    fontLigatures: e.fontLigatures,
+    wordWrap: e.wordWrap,
+    lineNumbers: e.lineNumbers,
+    minimap: { enabled: e.minimap },
+    renderWhitespace: e.renderWhitespace,
+    renderLineHighlight: e.renderLineHighlight,
+    cursorStyle: e.cursorStyle,
+    cursorBlinking: e.cursorBlinking,
+    bracketPairColorization: { enabled: e.bracketPairColorization },
+    stickyScroll: { enabled: e.stickyScroll },
+    smoothScrolling: e.smoothScrolling,
+    scrollbar: { verticalScrollbarSize: scrollbarSize, horizontalScrollbarSize: scrollbarSize, useShadows: false }
   }
-})
+}
+
+defineTheme()
 
 export const editorDefaults: monaco.editor.IStandaloneEditorConstructionOptions = {
   theme: 'ide-dark',
   automaticLayout: true,
-  minimap: { enabled: false },
   // Completion comes from Roslyn (commands/completion.ts), not from the words in the file.
   wordBasedSuggestions: 'off',
   // Used to rename a name in several places at once (commands/linkedRename.ts).
   linkedEditing: true,
   quickSuggestions: { other: true, comments: false, strings: false },
-  scrollbar: { verticalScrollbarSize: scrollbarSize, horizontalScrollbarSize: scrollbarSize, useShadows: false }
+  ...userOptions()
 }
 
-export const editor = monaco.editor.create(document.getElementById('editor')!, {
-  ...editorDefaults,
-  fontFamily: 'JetBrains Mono, Consolas, monospace',
-  fontSize: 14
+export const editor = monaco.editor.create(document.getElementById('editor')!, editorDefaults)
+
+function applyIndentation(model: monaco.editor.ITextModel) {
+  const { tabSize, insertSpaces, detectIndentation } = settings().editor
+  if (detectIndentation) model.detectIndentation(insertSpaces, tabSize)
+  else model.updateOptions({ tabSize, insertSpaces })
+}
+
+onSettingsChanged(() => {
+  defineTheme()
+  monaco.editor.setTheme('ide-dark')
+  for (const e of monaco.editor.getEditors()) e.updateOptions(userOptions())
+  for (const model of monaco.editor.getModels()) applyIndentation(model)
 })
 
 editor.onDidChangeModel(({ newModelUrl }) => {
@@ -52,7 +107,11 @@ const paths = new Map<string, string>()
 export function getOrCreateModel(path: string, text: string) {
   const uri = monaco.Uri.file(path)
   paths.set(uri.toString(), path)
-  return monaco.editor.getModel(uri) ?? monaco.editor.createModel(text, languageFor(path), uri)
+  const existing = monaco.editor.getModel(uri)
+  if (existing) return existing
+  const model = monaco.editor.createModel(text, languageFor(path), uri)
+  applyIndentation(model)
+  return model
 }
 
 export function pathOf(uri: monaco.Uri) {

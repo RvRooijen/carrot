@@ -2,6 +2,42 @@
   box-sizing: border-box;
 }
 
+/* The theme: Settings > Appearance changes these, and reads the defaults from here. */
+:root {
+  --ui-font-family: system-ui, sans-serif;
+  --ui-font-size: 13px;
+  --editor-background: #1e1e1e;
+  --editor-foreground: #d4d4d4;
+  --editor-selection: #264f78;
+  --editor-line-highlight: #282828;
+  --editor-line-numbers: #858585;
+  --panel-background: #252526;
+  --surface-background: #2b2b2b;
+  --hover-background: #2a2d2e;
+  --selected-background: #37373d;
+  --button-background: #3c3f41;
+  --border: #3c3c3c;
+  --border-strong: #555555;
+  --accent: #2f65ca;
+  --text: #cccccc;
+  --text-bright: #dddddd;
+  --text-muted: #888888;
+  --error: #e06c75;
+  --success: #6aab73;
+  --warning: #d6b656;
+  --info: #5c9fd6;
+  --syntax-keyword: #569cd6;
+  --syntax-string: #ce9178;
+  --syntax-number: #b5cea8;
+  --syntax-comment: #6a9955;
+  --syntax-type: #4ec9b0;
+  --syntax-interface: #b8d7a3;
+  --syntax-parameter: #9cdcfe;
+  --syntax-local: #e6c07b;
+  --syntax-method: #dcdcaa;
+  --syntax-member: #d19ae0;
+}
+
 /* Scrollbars, the same everywhere: a track that is only a shade off the background, with the handle inset.
    Monaco's own scrollbars take these values too (editor.ts reads the variables). */
 :root {
@@ -47,9 +83,9 @@ html,
 body {
   margin: 0;
   height: 100%;
-  background: #1e1e1e;
-  color: #ccc;
-  font: 13px system-ui, sans-serif;
+  background: var(--editor-background);
+  color: var(--text);
+  font: var(--ui-font-size) var(--ui-font-family);
 }
 
 body {
@@ -62,14 +98,14 @@ body {
   align-items: center;
   gap: 12px;
   padding: 6px 10px;
-  background: #2b2b2b;
-  border-bottom: 1px solid #3c3c3c;
+  background: var(--surface-background);
+  border-bottom: 1px solid var(--border);
 }
 
 #toolbar button {
-  background: #3c3f41;
-  color: #ccc;
-  border: 1px solid #555;
+  background: var(--button-background);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
   padding: 3px 10px;
   cursor: pointer;
 }
@@ -85,8 +121,8 @@ main {
   flex-shrink: 0;
   overflow: auto;
   padding: 6px 0;
-  background: #252526;
-  border-right: 1px solid #3c3c3c;
+  background: var(--panel-background);
+  border-right: 1px solid var(--border);
 }
 
 .tree-row {
@@ -101,11 +137,11 @@ main {
 }
 
 .tree-row:hover {
-  background: #2a2d2e;
+  background: var(--hover-background);
 }
 
 .tree-row.active {
-  background: #37373d;
+  background: var(--selected-background);
   color: #fff;
 }
 
@@ -118,7 +154,7 @@ main {
 }
 
 .tree-row .chevron {
-  color: #888;
+  color: var(--text-muted);
 }
 
 .tree-row svg {
@@ -154,8 +190,8 @@ main {
   height: 30px;
   overflow-x: auto;
   overflow-y: hidden;
-  background: #252526;
-  border-bottom: 1px solid #3c3c3c;
+  background: var(--panel-background);
+  border-bottom: 1px solid var(--border);
 }
 
 .tab {
@@ -163,7 +199,7 @@ main {
   align-items: center;
   gap: 5px;
   padding: 0 6px 0 10px;
-  border-right: 1px solid #3c3c3c;
+  border-right: 1px solid var(--border);
   color: #999;
   cursor: pointer;
   white-space: nowrap;
@@ -171,13 +207,13 @@ main {
 }
 
 .tab:hover {
-  background: #2a2d2e;
+  background: var(--hover-background);
 }
 
 .tab.active {
-  background: #1e1e1e;
-  color: #ddd;
-  box-shadow: inset 0 -2px 0 #2f65ca;
+  background: var(--editor-background);
+  color: var(--text-bright);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .tab .icon,
@@ -193,7 +229,7 @@ main {
 }
 
 .tab .close {
-  color: #888;
+  color: var(--text-muted);
   border-radius: 3px;
   visibility: hidden;
 }
@@ -205,7 +241,7 @@ main {
 
 .tab .close:hover {
   background: #444;
-  color: #ddd;
+  color: var(--text-bright);
 }
 
 .tab.preview .label {
@@ -224,8 +260,8 @@ main {
   gap: 16px;
   height: 24px;
   padding: 0 10px;
-  background: #2b2b2b;
-  border-top: 1px solid #3c3c3c;
+  background: var(--surface-background);
+  border-top: 1px solid var(--border);
   font-family: Consolas, monospace;
   white-space: nowrap;
 }
@@ -263,7 +299,7 @@ main {
 #progress .fill {
   width: 0;
   height: 100%;
-  background: #2f65ca;
+  background: var(--accent);
   transition: width 0.25s;
 }
 
@@ -286,16 +322,16 @@ main {
   position: fixed;
   z-index: 100;
   min-width: 240px;
-  background: #2b2b2b;
-  border: 1px solid #555;
+  background: var(--surface-background);
+  border: 1px solid var(--border-strong);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   outline: none;
 }
 
 .action-popup .header {
   padding: 4px 10px;
-  color: #888;
-  border-bottom: 1px solid #3c3c3c;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
   font-family: Consolas, monospace;
 }
 
@@ -305,15 +341,16 @@ main {
 }
 
 .action-popup .item.selected {
-  background: #2f65ca;
+  background: var(--accent);
   color: #fff;
 }
 
 .action-popup .empty {
   padding: 4px 10px;
-  color: #888;
+  color: var(--text-muted);
 }
 
+/* Modal windows (ui/modal.ts): a title bar to drag them by, the dialog's content below it. */
 .dialog-overlay {
   position: fixed;
   inset: 0;
@@ -321,21 +358,82 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.4);
+  animation: overlay-in 120ms ease-out;
 }
 
 .dialog {
   width: 620px;
-  padding: 14px 18px;
-  background: #2b2b2b;
-  border: 1px solid #555;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  max-width: 96vw;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-background);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  animation: dialog-in 140ms ease-out;
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
 }
 
 .dialog-title {
-  margin-bottom: 12px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 6px 0 14px;
+  background: var(--panel-background);
+  border-bottom: 1px solid var(--border);
   font-weight: 600;
-  color: #ddd;
+  color: var(--text-bright);
+  cursor: grab;
+  user-select: none;
+}
+
+body.dragging-window,
+body.dragging-window * {
+  cursor: grabbing !important;
+}
+
+.dialog-title-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dialog .dialog-close {
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-muted);
+}
+
+.dialog .dialog-close:hover {
+  background: var(--hover-background);
+  color: var(--text-bright);
+}
+
+.dialog-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 18px;
 }
 
 .dialog .row {
@@ -359,20 +457,21 @@ main {
   flex: 1;
   min-width: 0;
   padding: 4px 6px;
-  background: #1e1e1e;
-  color: #ddd;
-  border: 1px solid #555;
+  background: var(--editor-background);
+  color: var(--text-bright);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
   font-family: Consolas, monospace;
 }
 
 .dialog input:focus,
 .dialog select:focus {
   outline: none;
-  border-color: #2f65ca;
+  border-color: var(--accent);
 }
 
 .dialog input.invalid {
-  border-color: #c75450;
+  border-color: var(--error);
 }
 
 .dialog .parameters {
@@ -388,11 +487,16 @@ main {
 }
 
 .dialog button {
-  background: #3c3f41;
-  color: #ccc;
-  border: 1px solid #555;
-  padding: 3px 10px;
+  background: var(--button-background);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 4px 12px;
   cursor: pointer;
+}
+
+.dialog button:hover:not(:disabled) {
+  filter: brightness(1.15);
 }
 
 .dialog button:disabled {
@@ -420,8 +524,8 @@ main {
   padding: 8px;
   min-height: 70px;
   max-height: 320px;
-  background: #1e1e1e;
-  border: 1px solid #3c3c3c;
+  background: var(--editor-background);
+  border: 1px solid var(--border);
   font-family: Consolas, monospace;
   white-space: pre;
   overflow: auto;
@@ -430,7 +534,7 @@ main {
 .dialog .error {
   min-height: 18px;
   margin-top: 6px;
-  color: #c75450;
+  color: var(--error);
 }
 
 .dialog .buttons {
@@ -440,8 +544,8 @@ main {
 }
 
 .dialog button.primary {
-  background: #2f65ca;
-  border-color: #2f65ca;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
 }
 
@@ -457,18 +561,18 @@ main {
 
 .search {
   width: 640px;
-  background: #2b2b2b;
-  border: 1px solid #555;
+  background: var(--surface-background);
+  border: 1px solid var(--border-strong);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
 }
 
 .search input {
   width: 100%;
   padding: 8px 10px;
-  background: #1e1e1e;
-  color: #ddd;
+  background: var(--editor-background);
+  color: var(--text-bright);
   border: none;
-  border-bottom: 1px solid #3c3c3c;
+  border-bottom: 1px solid var(--border);
   outline: none;
   font: 14px Consolas, monospace;
 }
@@ -488,14 +592,14 @@ main {
 }
 
 .search-result.selected {
-  background: #2f65ca;
+  background: var(--accent);
   color: #fff;
 }
 
 .search-result .kind {
   width: 70px;
   flex-shrink: 0;
-  color: #888;
+  color: var(--text-muted);
   font-size: 11px;
 }
 
@@ -511,7 +615,7 @@ main {
 .search-result .detail {
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #888;
+  color: var(--text-muted);
 }
 
 #bottom-panel {
@@ -519,8 +623,8 @@ main {
   flex-direction: column;
   flex-shrink: 0;
   height: 220px;
-  border-top: 1px solid #3c3c3c;
-  background: #252526;
+  border-top: 1px solid var(--border);
+  background: var(--panel-background);
 }
 
 #bottom-panel.collapsed {
@@ -549,12 +653,12 @@ main {
 }
 
 .panel-tabs button:hover {
-  color: #ddd;
+  color: var(--text-bright);
 }
 
 #bottom-panel:not(.collapsed) .panel-tabs button.active {
-  color: #ddd;
-  box-shadow: inset 0 -2px 0 #2f65ca;
+  color: var(--text-bright);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .panel-tabs .counts {
@@ -566,7 +670,7 @@ main {
   display: none;
   flex: 1;
   min-height: 0;
-  border-top: 1px solid #3c3c3c;
+  border-top: 1px solid var(--border);
 }
 
 .panel-page.active {
@@ -580,20 +684,20 @@ main {
   padding: 4px 10px;
   overflow: auto;
   font: 12px Consolas, monospace;
-  color: #ccc;
+  color: var(--text);
   white-space: pre-wrap;
 }
 
 .output .error {
-  color: #e06c75;
+  color: var(--error);
 }
 
 .output .warning {
-  color: #d6b656;
+  color: var(--warning);
 }
 
 .output .success {
-  color: #6aab73;
+  color: var(--success);
   font-weight: 600;
 }
 
@@ -604,13 +708,13 @@ main {
 }
 
 .output .command {
-  color: #888;
+  color: var(--text-muted);
 }
 
 .output .link {
   cursor: pointer;
   text-decoration: underline;
-  text-decoration-color: #555;
+  text-decoration-color: var(--border-strong);
 }
 
 .output .prefix {
@@ -618,21 +722,21 @@ main {
 }
 
 .output .url {
-  color: #5c9fd6;
+  color: var(--info);
   text-decoration: underline;
   cursor: pointer;
 }
 
 .state.running {
-  color: #5c9fd6;
+  color: var(--info);
 }
 
 .state.ok {
-  color: #6aab73;
+  color: var(--success);
 }
 
 .state.failed {
-  color: #e06c75;
+  color: var(--error);
 }
 
 .state.stopped {
@@ -646,9 +750,9 @@ main {
 #toolbar select {
   min-width: 180px;
   padding: 2px 4px;
-  background: #3c3f41;
-  color: #ccc;
-  border: 1px solid #555;
+  background: var(--button-background);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
 }
 
 #toolbar button:disabled,
@@ -658,21 +762,21 @@ main {
 }
 
 #toolbar button.run:not(:disabled) {
-  color: #6aab73;
+  color: var(--success);
 }
 
 #toolbar button.stop:not(:disabled) {
-  color: #e06c75;
+  color: var(--error);
 }
 
 .count.error,
 .problem.error .severity {
-  color: #e06c75;
+  color: var(--error);
 }
 
 .count.warning,
 .problem.warning .severity {
-  color: #d6b656;
+  color: var(--warning);
 }
 
 .problems-list {
@@ -689,7 +793,7 @@ main {
 }
 
 .problem:hover {
-  background: #2a2d2e;
+  background: var(--hover-background);
 }
 
 .problem .message {
@@ -700,13 +804,13 @@ main {
 .problem .where {
   margin-left: auto;
   padding-left: 12px;
-  color: #888;
+  color: var(--text-muted);
   font-family: Consolas, monospace;
 }
 
 .problems-empty {
   padding: 4px 10px;
-  color: #888;
+  color: var(--text-muted);
 }
 
 .context-menu {
@@ -714,8 +818,8 @@ main {
   z-index: 300;
   min-width: 180px;
   padding: 4px 0;
-  background: #2b2b2b;
-  border: 1px solid #555;
+  background: var(--surface-background);
+  border: 1px solid var(--border-strong);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
@@ -725,7 +829,7 @@ main {
 }
 
 .context-menu .item:hover {
-  background: #2f65ca;
+  background: var(--accent);
   color: #fff;
 }
 
@@ -752,7 +856,7 @@ main {
 .context-menu .separator {
   height: 1px;
   margin: 4px 0;
-  background: #3c3c3c;
+  background: var(--border);
 }
 
 .dialog.small {
@@ -763,9 +867,9 @@ main {
   width: 100%;
   margin-bottom: 12px;
   padding: 4px 6px;
-  background: #1e1e1e;
-  color: #ddd;
-  border: 1px solid #555;
+  background: var(--editor-background);
+  color: var(--text-bright);
+  border: 1px solid var(--border-strong);
   font-family: Consolas, monospace;
 }
 
@@ -784,11 +888,11 @@ main {
 }
 
 #toolbar button.icon-button.run:not(:disabled) {
-  color: #6aab73;
+  color: var(--success);
 }
 
 #toolbar button.icon-button.stop {
-  color: #e06c75;
+  color: var(--error);
 }
 
 .dialog .buttons .spacer {
@@ -820,7 +924,7 @@ main {
 
 .run-option .reason {
   margin: 2px 0 0 22px;
-  color: #888;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -853,14 +957,14 @@ main {
   position: fixed;
   z-index: 300;
   padding: 4px 0;
-  background: #2b2b2b;
-  border: 1px solid #555;
+  background: var(--surface-background);
+  border: 1px solid var(--border-strong);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
 .run-config-menu .group {
   padding: 4px 12px 2px;
-  color: #888;
+  color: var(--text-muted);
   font-size: 11px;
 }
 
@@ -878,7 +982,7 @@ main {
 }
 
 .run-config-menu .item:hover {
-  background: #2f65ca;
+  background: var(--accent);
   color: #fff;
 }
 
@@ -906,7 +1010,7 @@ main {
 .run-config-menu .separator {
   height: 1px;
   margin: 4px 0;
-  background: #3c3c3c;
+  background: var(--border);
 }
 
 [hidden] {
@@ -916,14 +1020,6 @@ main {
 .dialog.profiles {
   width: min(900px, 92vw);
   height: 86vh;
-  display: flex;
-  flex-direction: column;
-}
-
-.dialog.profiles .dialog-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
 }
 
 .profile-pages {
@@ -939,16 +1035,16 @@ main {
   background: none;
   border: 1px solid transparent;
   border-radius: 10px;
-  color: #888;
+  color: var(--text-muted);
 }
 
 .dialog .profile-pages .page-link.current {
   border-color: #4a7fae;
-  color: #ddd;
+  color: var(--text-bright);
 }
 
 .dialog .profile-pages .page-link:hover:not(:disabled):not(.current) {
-  color: #ccc;
+  color: var(--text);
 }
 
 .profile-pages .page-arrow {
@@ -977,10 +1073,10 @@ main {
   margin: 0;
   padding: 4px 8px;
   overflow: auto;
-  border: 1px solid #3c3c3c;
+  border: 1px solid var(--border);
   background: #1a1a1a;
   font: 12px Consolas, monospace;
-  color: #ccc;
+  color: var(--text);
   white-space: pre-wrap;
 }
 
@@ -1041,8 +1137,8 @@ main {
   align-items: center;
   justify-content: space-between;
   padding-bottom: 4px;
-  border-bottom: 1px solid #3c3c3c;
-  color: #888;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1052,7 +1148,7 @@ main {
   padding: 0;
   background: none;
   border: none;
-  color: #5c9fd6;
+  color: var(--info);
   font-size: 12px;
   letter-spacing: normal;
   text-transform: none;
@@ -1108,7 +1204,7 @@ main {
   padding: 0 6px;
   border-radius: 8px;
   background: #cca700;
-  color: #1e1e1e;
+  color: var(--editor-background);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
@@ -1146,7 +1242,7 @@ main {
 .feedback-section .issues {
   margin: 0;
   padding-left: 18px;
-  color: #ccc;
+  color: var(--text);
 }
 
 .feedback-section .issues:empty {
@@ -1160,7 +1256,7 @@ main {
 .profile-editor .steps-editor {
   height: 260px;
   flex-shrink: 0;
-  border: 1px solid #3c3c3c;
+  border: 1px solid var(--border);
 }
 
 .profile-editor .error:empty {
@@ -1173,7 +1269,7 @@ main {
 }
 
 .dialog.profiles .claude-status {
-  color: #888;
+  color: var(--text-muted);
 }
 
 .usages {
@@ -1184,7 +1280,7 @@ main {
 
 .usages-header {
   padding: 4px 10px;
-  color: #888;
+  color: var(--text-muted);
 }
 
 .usage-file {
@@ -1212,7 +1308,7 @@ main {
 
 .usage-file .directory,
 .usage-file .count {
-  color: #888;
+  color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1227,14 +1323,14 @@ main {
 }
 
 .usage:hover {
-  background: #2a2d2e;
+  background: var(--hover-background);
 }
 
 .usage .line {
   width: 36px;
   flex-shrink: 0;
   text-align: right;
-  color: #888;
+  color: var(--text-muted);
 }
 
 .usage .code {
@@ -1253,7 +1349,7 @@ main {
 }
 
 .panel-tabs .count {
-  color: #888;
+  color: var(--text-muted);
 }
 
 /* Drag handles on the borders between areas. Thin, wider to grab than they look. */
@@ -1278,7 +1374,7 @@ main {
 
 .splitter:hover,
 .splitter.dragging {
-  background: #2f65ca;
+  background: var(--accent);
 }
 
 #editor-area:has(#bottom-panel.collapsed) #panel-splitter {
@@ -1310,11 +1406,11 @@ body.resizing-y * {
   align-items: center;
   gap: 10px;
   padding: 8px 14px;
-  background: #2b2b2b;
-  border: 1px solid #2f65ca;
+  background: var(--surface-background);
+  border: 1px solid var(--accent);
   border-radius: 4px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
-  color: #ddd;
+  color: var(--text-bright);
   font: 13px system-ui, sans-serif;
   white-space: nowrap;
   z-index: 50;
@@ -1322,7 +1418,7 @@ body.resizing-y * {
 
 .busy-card .elapsed {
   min-width: 24px;
-  color: #888;
+  color: var(--text-muted);
   font-family: Consolas, monospace;
 }
 
@@ -1334,8 +1430,8 @@ body.resizing-y * {
 .busy-card .spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid #3c3c3c;
-  border-top-color: #5c9fd6;
+  border: 2px solid var(--border);
+  border-top-color: var(--info);
   border-radius: 50%;
   animation: busy-spin 0.8s linear infinite;
 }
@@ -1363,8 +1459,6 @@ body.resizing-y * {
 .dialog.change-preview {
   width: 820px;
   max-height: 88vh;
-  display: flex;
-  flex-direction: column;
 }
 
 .change-files {
@@ -1386,8 +1480,8 @@ body.resizing-y * {
 .change-diff {
   margin: 0;
   padding: 8px 10px;
-  background: #1e1e1e;
-  border: 1px solid #3c3c3c;
+  background: var(--editor-background);
+  border: 1px solid var(--border);
   font: 12px Consolas, monospace;
   white-space: pre;
   overflow: auto;
@@ -1413,7 +1507,7 @@ body.resizing-y * {
 
 .dialog.change-preview .note {
   margin-top: 8px;
-  color: #d6b656;
+  color: var(--warning);
 }
 
 .dialog.change-preview .note:empty {
@@ -1426,7 +1520,7 @@ body.resizing-y * {
 
 .action-popup .item .detail {
   margin-left: 14px;
-  color: #888;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -1436,31 +1530,31 @@ body.resizing-y * {
 
 /* What Roslyn says a name is (commands/semanticColors.ts), over Monaco's own highlighting. */
 .monaco-editor .roslyn-type {
-  color: #4ec9b0;
+  color: var(--syntax-type);
 }
 
 .monaco-editor .roslyn-interface {
-  color: #b8d7a3;
+  color: var(--syntax-interface);
 }
 
 .monaco-editor .roslyn-parameter {
-  color: #9cdcfe;
+  color: var(--syntax-parameter);
 }
 
 .monaco-editor .roslyn-local {
-  color: #e6c07b;
+  color: var(--syntax-local);
 }
 
 .monaco-editor .roslyn-method {
-  color: #dcdcaa;
+  color: var(--syntax-method);
 }
 
 .monaco-editor .roslyn-member {
-  color: #d19ae0;
+  color: var(--syntax-member);
 }
 
 .change-file.warning .change-header {
-  color: #e06c75;
+  color: var(--error);
 }
 
 .find-row {
@@ -1468,7 +1562,7 @@ body.resizing-y * {
   align-items: center;
   gap: 2px;
   padding-right: 6px;
-  border-bottom: 1px solid #3c3c3c;
+  border-bottom: 1px solid var(--border);
 }
 
 .find-row input {
@@ -1489,13 +1583,13 @@ body.resizing-y * {
 
 .find-row button.on {
   background: #2f65ca44;
-  border-color: #2f65ca;
-  color: #ddd;
+  border-color: var(--accent);
+  color: var(--text-bright);
 }
 
 .find-status {
   padding: 4px 10px;
-  color: #888;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -1525,7 +1619,7 @@ body.resizing-y * {
 }
 
 .find-result.selected {
-  background: #2f65ca;
+  background: var(--accent);
   color: #fff;
 }
 
@@ -1556,7 +1650,7 @@ body.resizing-y * {
 
 .find-result .where {
   flex-shrink: 0;
-  color: #888;
+  color: var(--text-muted);
 }
 
 .find-result.selected .where {
@@ -1565,7 +1659,7 @@ body.resizing-y * {
 
 .find-more {
   padding: 4px 10px;
-  color: #5c9fd6;
+  color: var(--info);
   cursor: pointer;
 }
 
@@ -1575,8 +1669,8 @@ body.resizing-y * {
   min-height: 0;
   max-height: 30vh;
   overflow: auto;
-  border-top: 1px solid #3c3c3c;
-  background: #1e1e1e;
+  border-top: 1px solid var(--border);
+  background: var(--editor-background);
   font: 12px Consolas, monospace;
   white-space: pre;
 }
@@ -1615,7 +1709,7 @@ body.resizing-y * {
 }
 
 .suggestion .where {
-  color: #5c9fd6;
+  color: var(--info);
   cursor: pointer;
 }
 
@@ -1626,7 +1720,7 @@ body.resizing-y * {
 
 /* A name being renamed in several places at once (commands/linkedRename.ts). */
 .monaco-editor .linked-name {
-  outline: 1px solid #5c9fd6;
+  outline: 1px solid var(--info);
   border-radius: 2px;
 }
 
@@ -1690,7 +1784,43 @@ body.canvas-shown #canvas-toggle {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  background: #1e1e1e;
+  background: var(--editor-background);
+}
+
+/* While Claude makes the view: what it is doing, in the middle of the tab. */
+.view-making {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+}
+
+.view-making-title {
+  color: #b48ead;
+  font-size: 14px;
+}
+
+.view-making-activity {
+  max-width: 640px;
+  color: #999;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.view-making.failed .view-making-title {
+  color: #f48771;
+}
+
+.view-making button {
+  padding: 4px 14px;
+  background: var(--button-background);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
 }
 
 .view-page-holder {
@@ -1705,16 +1835,16 @@ body.canvas-shown #canvas-toggle {
   align-items: center;
   gap: 14px;
   padding: 5px 10px;
-  background: #252526;
-  border-bottom: 1px solid #3c3c3c;
+  background: var(--panel-background);
+  border-bottom: 1px solid var(--border);
   font-size: 12px;
   color: #aaa;
 }
 
 .canvas-bar button {
-  background: #3c3f41;
-  color: #ccc;
-  border: 1px solid #555;
+  background: var(--button-background);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
   padding: 2px 10px;
   cursor: pointer;
 }
@@ -1784,7 +1914,7 @@ body.canvas-shown #canvas-toggle {
 .project-block {
   position: absolute;
   background: #232323;
-  border: 1px solid #3c3c3c;
+  border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
   transition: border-color 0.3s;
@@ -1822,7 +1952,7 @@ body.canvas-shown #canvas-toggle {
 
 .class-block {
   position: absolute;
-  background: #1e1e1e;
+  background: var(--editor-background);
   border: 1px solid #3a3a3a;
   border-radius: 4px;
   overflow: hidden;
@@ -1836,7 +1966,7 @@ body.canvas-shown #canvas-toggle {
   padding: 0 8px;
   background: #2a2a2a;
   font-size: 12px;
-  color: #ccc;
+  color: var(--text);
   user-select: none;
 }
 
@@ -1872,7 +2002,7 @@ body.canvas-shown #canvas-toggle {
 
 .class-actions button:hover {
   color: #fff;
-  border-color: #555;
+  border-color: var(--border-strong);
 }
 
 .class-view {
@@ -1884,7 +2014,7 @@ body.canvas-shown #canvas-toggle {
   border: 0;
   width: 100%;
   height: 100%;
-  background: #1e1e1e;
+  background: var(--editor-background);
 }
 
 /* Zoomed out: the view gets half the room, shown twice as big, and only looks; a click zooms in on it. */
@@ -1898,4 +2028,365 @@ body.canvas-shown #canvas-toggle {
 
 .class-view.overview {
   cursor: zoom-in;
+}
+
+/* Settings (ui/settingsWindow.ts) */
+.dialog.settings {
+  width: min(960px, 94vw);
+  height: min(720px, 88vh);
+}
+
+.dialog.settings .dialog-body {
+  padding: 0;
+}
+
+.settings-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.settings-nav {
+  flex-shrink: 0;
+  width: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  background: var(--panel-background);
+  border-right: 1px solid var(--border);
+}
+
+.dialog .settings-nav button {
+  padding: 6px 10px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--text);
+}
+
+.dialog .settings-nav button:hover {
+  background: var(--hover-background);
+  filter: none;
+}
+
+.dialog .settings-nav button.current {
+  background: var(--selected-background);
+  color: var(--text-bright);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.settings-page {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 14px 20px 20px;
+  overflow: auto;
+}
+
+.dialog.settings .buttons {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-group .section-title {
+  margin-bottom: 6px;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+
+.setting:hover {
+  background: var(--hover-background);
+}
+
+.setting-label {
+  color: var(--text);
+}
+
+.setting.modified .setting-label {
+  color: var(--text-bright);
+  font-weight: 600;
+}
+
+.setting-hint {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: normal;
+}
+
+.setting > input:not([type='checkbox']),
+.setting > select {
+  max-width: 360px;
+}
+
+.setting > input.number {
+  max-width: 90px;
+}
+
+.dialog .setting .setting-reset {
+  visibility: hidden;
+  width: 24px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+}
+
+.dialog .setting.modified .setting-reset {
+  visibility: visible;
+}
+
+.dialog .setting .setting-reset:hover {
+  color: var(--text-bright);
+}
+
+/* A switch instead of a checkbox. */
+.dialog input.toggle {
+  appearance: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--button-background);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  transition: background 120ms;
+}
+
+.dialog input.toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: transform 120ms, background 120ms;
+}
+
+.dialog input.toggle:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.dialog input.toggle:checked::after {
+  transform: translateX(14px);
+  background: #fff;
+}
+
+.color-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+}
+
+.dialog .color-field input[type='color'] {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--swatch);
+  cursor: pointer;
+}
+
+/* The swatch is the input's own background, which also shows a color with alpha. */
+.color-field input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.color-field input[type='color']::-webkit-color-swatch {
+  border: none;
+  opacity: 0;
+}
+
+.dialog input.settings-filter {
+  flex: 0 0 auto;
+  max-width: 320px;
+}
+
+.key-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.key-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px 1px 8px;
+  background: var(--editor-background);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font: 12px Consolas, monospace;
+  color: var(--text-bright);
+}
+
+.key-chip.clash {
+  border-color: var(--warning);
+}
+
+.dialog .key-chip .key-remove {
+  width: 18px;
+  height: 18px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+}
+
+.dialog .key-chip .key-remove:hover {
+  color: var(--error);
+}
+
+.dialog .key-add {
+  padding: 1px 8px;
+  background: none;
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.dialog .key-add:hover {
+  color: var(--text-bright);
+  border-color: var(--accent);
+}
+
+.dialog input.key-recorder {
+  flex: 0 0 auto;
+  width: 160px;
+  border-color: var(--accent);
+  font-size: 12px;
+}
+
+.templates-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+}
+
+.template-list-column {
+  flex: 0 0 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.template-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 0;
+  background: var(--editor-background);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.template-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.template-item:hover {
+  background: var(--hover-background);
+}
+
+.template-item.current {
+  background: var(--accent);
+  color: #fff;
+}
+
+.template-key {
+  font-family: Consolas, monospace;
+}
+
+.template-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.template-item.current .template-description {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.template-list-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.template-detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.template-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.template-field > span {
+  flex: 0 0 90px;
+}
+
+.template-field:has(textarea) {
+  flex: 1;
+  align-items: stretch;
+}
+
+.template-body {
+  flex: 1;
+  min-height: 160px;
+  padding: 8px;
+  resize: none;
+  background: var(--editor-background);
+  color: var(--text-bright);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font: 13px Consolas, monospace;
+  tab-size: 4;
+  outline: none;
+}
+
+.template-body:focus {
+  border-color: var(--accent);
+}
+
+.setting > select {
+  justify-self: start;
+  min-width: 160px;
 }

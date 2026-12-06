@@ -63,7 +63,7 @@ Alt+5 (of Canvas in de toolbar) opent een tab met de run als één groot canvas:
 
 Op een class geeft Alt+Enter "Create view...": Claude leest de class en wat hij raakt (alleen lezen) en maakt één keer een view, een HTML-pagina die laat zien wat juist deze class doet terwijl het programma draait. Die staat in het blok van de class op het canvas. Uitgezoomd toont hij een overzicht, ingezoomd het detail. Een view verandert nooit code.
 
-In de explorer heeft een `.cs` file in het context menu "Open view" en "Create view", met een submenu per class in die file. Open view zet de view los in een eigen tab, op de volle grootte; een nieuwe view opent daar ook in.
+In de explorer heeft een `.cs` file in het context menu "Open view" en "Create view", met een submenu per class in die file. Open view zet de view los in een eigen tab, op de volle grootte. Create view opent die tab meteen: zolang Claude bezig is staat daar wat hij doet (met Cancel), daarna de view, of waarom het niet lukte (met Retry).
 
 Een view krijgt alleen de API uit `app/src/shared/view-api.d.ts`: run, output, logs, exceptions, HTTP en `trace`, een breakpoint dat niet stopt (enter en exit van een method met argumenten, resultaat of exception). Wat een view volgt wordt vastgelegd als hij laadt, in `.ide/views/<Type>.json` naast `<Type>.html`; die zijn bedoeld om te committen.
 

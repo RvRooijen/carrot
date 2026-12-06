@@ -1,4 +1,5 @@
 import { monaco } from '../editor'
+import { openModal } from './modal'
 import { withProgress } from './progress'
 import type { MethodPreview, MethodSpec, ParameterSpec } from '../../../shared/protocol'
 
@@ -27,11 +28,11 @@ export function showMethodDialog(options: MethodDialogOptions): Promise<MethodDi
   return new Promise((resolve) => {
     const spec: MethodSpec = { name: '', returnType: 'void', parameters: [], visibility: 'private', isStatic: false, isAsync: false }
 
-    const overlay = document.createElement('div')
-    overlay.className = 'dialog-overlay'
-    overlay.innerHTML = `
-      <form class="dialog" autocomplete="off">
-        <div class="dialog-title">Generate Method in ${escape(options.typeName)}</div>
+    const modal = openModal({
+      title: `Generate Method in ${options.typeName}`,
+      form: true,
+      onCancel: () => close(null),
+      body: `
         <label class="row"><span>Name:</span><input name="name" spellcheck="false" /></label>
         <label class="row"><span>Return type:</span><input name="returnType" list="dialog-types" spellcheck="false" /></label>
         <div class="row top"><span>Parameters:</span>
@@ -54,10 +55,10 @@ export function showMethodDialog(options: MethodDialogOptions): Promise<MethodDi
           <button type="submit" class="primary">Next</button>
           <button type="button" class="cancel">Cancel</button>
         </div>
-        <datalist id="dialog-types">${options.typeNames.map((t) => `<option value="${escape(t)}"></option>`).join('')}</datalist>
-      </form>`
+        <datalist id="dialog-types">${options.typeNames.map((t) => `<option value="${escape(t)}"></option>`).join('')}</datalist>`
+    })
 
-    const form = overlay.querySelector('form')!
+    const form = modal.element as HTMLFormElement
     const nameInput = form.querySelector<HTMLInputElement>('[name=name]')!
     const returnInput = form.querySelector<HTMLInputElement>('[name=returnType]')!
     const visibility = form.querySelector<HTMLSelectElement>('[name=visibility]')!
@@ -197,7 +198,7 @@ export function showMethodDialog(options: MethodDialogOptions): Promise<MethodDi
     function close(result: MethodDialogResult | null) {
       window.clearTimeout(previewTimer)
       if (running) options.cancelPreview()
-      overlay.remove()
+      modal.close()
       resolve(result)
     }
 
@@ -236,18 +237,10 @@ export function showMethodDialog(options: MethodDialogOptions): Promise<MethodDi
       close({ spec: structuredClone(spec), body })
     }
 
-    overlay.onkeydown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        close(null)
-      }
-    }
-
     for (const element of [nameInput, returnInput, visibility, isStatic, isAsync]) {
       element.addEventListener('input', update)
     }
 
-    document.body.append(overlay)
     renderParameters()
     update()
     nameInput.focus()

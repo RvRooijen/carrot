@@ -4,6 +4,8 @@ import { app } from 'electron'
 
 export interface Settings {
   lastWorkspace?: string
+  // What Settings in the app changes; the renderer knows its shape.
+  preferences?: unknown
 }
 
 const file = () => join(app.getPath('userData'), 'settings.json')

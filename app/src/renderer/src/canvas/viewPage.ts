@@ -3,9 +3,11 @@ import type { Page } from '../ui/tabs'
 import type { ViewInfo, ViewManifest } from '../../../shared/protocol'
 import { keptEvents, onEvents, onRunState } from './router'
 import { ViewFrame } from './viewFrame'
+import { cancelMaking, forgetMaking, makingOf, onMaking, retryMaking } from './viewMaking'
 import { deleteView, onViewsChanged, reveal, saveManifest, updateView, viewNotes } from './views'
 
 // One view in a tab of its own, as big as the tab and always in detail. It follows the run like the canvas does.
+// While Claude makes (or remakes) it, the tab shows what Claude is doing instead.
 export function viewPage(type: string, close: () => void): Page {
   const element = document.createElement('div')
   element.className = 'view-page'
@@ -16,12 +18,21 @@ export function viewPage(type: string, close: () => void): Page {
       <span class="class-note"></span>
       <span class="class-actions"></span>
     </div>
-    <div class="view-page-holder"></div>`
+    <div class="view-page-holder"></div>
+    <div class="view-making">
+      <div class="view-making-title"></div>
+      <div class="view-making-activity"></div>
+      <div class="view-making-actions"><button type="button" class="view-making-button"></button></div>
+    </div>`
   const title = element.querySelector<HTMLElement>('.class-name')!
   const errors = element.querySelector<HTMLElement>('.class-errors')!
   const note = element.querySelector<HTMLElement>('.class-note')!
   const actions = element.querySelector<HTMLElement>('.class-actions')!
   const holder = element.querySelector<HTMLElement>('.view-page-holder')!
+  const makingPanel = element.querySelector<HTMLElement>('.view-making')!
+  const makingTitle = element.querySelector<HTMLElement>('.view-making-title')!
+  const makingActivity = element.querySelector<HTMLElement>('.view-making-activity')!
+  const makingButton = element.querySelector<HTMLButtonElement>('.view-making-button')!
 
   let view: ViewInfo | null = null
   let frame: ViewFrame | null = null
@@ -49,13 +60,38 @@ export function viewPage(type: string, close: () => void): Page {
     actions.append(b)
   }
 
-  // The view as it is on disk now: gone closes the tab, changed html loads again.
+  let ticking: number | null = null
+  const showMaking = () => {
+    const entry = makingOf(type)
+    makingPanel.hidden = !entry
+    holder.hidden = !!entry
+    if (ticking !== null) clearInterval(ticking)
+    ticking = null
+    if (!entry) return
+
+    makingPanel.classList.toggle('failed', !!entry.error)
+    if (entry.error) {
+      makingTitle.textContent = `No view of ${entry.name}`
+      makingActivity.textContent = entry.error
+      makingButton.textContent = 'Retry'
+      makingButton.onclick = () => retryMaking(type)
+      return
+    }
+    const tick = () => (makingTitle.textContent = `✦ Claude is making a view of ${entry.name} · ${Math.round((Date.now() - entry.started) / 1000)}s`)
+    tick()
+    ticking = window.setInterval(tick, 1000)
+    makingActivity.textContent = entry.activity
+    makingButton.textContent = 'Cancel'
+    makingButton.onclick = () => cancelMaking()
+  }
+
+  // The view as it is on disk now: gone closes the tab (unless it is still being made), changed html loads again.
   const read = async () => {
     const views = await rpc('getViews', {}).catch(() => null)
     if (!views) return
     const found = views.find((v) => v.type === type)
     if (!found) {
-      close()
+      if (!makingOf(type)) close()
       return
     }
     const changed = found.html !== view?.html
@@ -108,6 +144,8 @@ export function viewPage(type: string, close: () => void): Page {
   const stopEvents = onEvents((events) => frame?.deliver(events))
   const stopRunState = onRunState(showNote)
   const stopViews = onViewsChanged(() => void read())
+  const stopMaking = onMaking((changed) => changed === type && showMaking())
+  showMaking()
   void read()
 
   return {
@@ -121,6 +159,9 @@ export function viewPage(type: string, close: () => void): Page {
       stopEvents()
       stopRunState()
       stopViews()
+      stopMaking()
+      if (ticking !== null) clearInterval(ticking)
+      forgetMaking(type)
       frame?.dispose()
     }
   }

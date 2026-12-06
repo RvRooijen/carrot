@@ -14,6 +14,7 @@ import { initDocuments, openDocument, saveAll, tabClosed } from './documents'
 import { initProblems } from './ui/problems'
 import { initSidebar } from './ui/sidebar'
 import { initMainMenu } from './ui/mainMenu'
+import { showSettings } from './ui/settingsWindow'
 import { endProgress, reportProgress } from './ui/progress'
 import { initSplitters } from './ui/splitters'
 import { dirtyPaths, initTabs } from './ui/tabs'
@@ -43,7 +44,11 @@ registerNavigation()
 interceptCtrlClick()
 
 window.ide.onServerProgress((p) => (p.done ? endProgress(p.id) : reportProgress(p.id, p.label, p.fraction)))
-initMainMenu([{ label: 'Open project...', run: openProject }])
+initMainMenu([
+  { label: 'Open project...', run: openProject },
+  'separator',
+  { label: 'Settings...', run: showSettings }
+])
 initSplitters()
 window.ide.onCloseRequested(dirtyPaths, saveAll)
 openLastWorkspace()

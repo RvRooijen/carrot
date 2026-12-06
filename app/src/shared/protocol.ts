@@ -331,6 +331,8 @@ export interface ServerApi {
   getViews(req: Record<string, never>): ViewInfo[]
   hasViews(req: Record<string, never>): boolean
   getFileClasses(req: { path: string }): FileClass[]
+  // The class Create view at this place is about; null when there is none.
+  getViewTarget(req: { path: string; offset: number }): FileClass | null
   // Claude makes a view of the class at (or around) the offset; it runs in the background.
   createView(req: { path: string; offset: number }): ViewResult
   // Claude updates a view whose class changed.
@@ -519,6 +521,9 @@ export interface IdeBridge {
   openProject(): Promise<string | null>
   getLastWorkspace(): Promise<string | null>
   setLastWorkspace(path: string): Promise<void>
+  // What Settings changes, as stored; synchronous, as the editor needs it to start with.
+  readPreferences(): unknown
+  writePreferences(preferences: unknown): Promise<void>
   showInFolder(path: string): Promise<void>
   // Only http and https.
   openExternal(url: string): Promise<void>

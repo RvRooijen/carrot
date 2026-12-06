@@ -7,7 +7,7 @@ import { askText } from '../ui/inputDialog'
 import { startLinkedRename } from './linkedRename'
 import { withThoughtLine } from './thoughtLine'
 import { viewsChanged } from '../canvas/views'
-import { openView } from '../pages'
+import { makeView } from '../canvas/viewMaking'
 import { record, type Operation } from './operations'
 import { renderSidebar } from '../ui/sidebar'
 import { isOpen } from '../ui/tabs'
@@ -55,24 +55,18 @@ export async function showSymbolActions() {
       true
     )
   }
-  if (chosen.id === 'create-view') return createView(path, offset, symbol?.name ?? word)
+  if (chosen.id === 'create-view') return createView(path, offset)
   await runAndApply(chosen.title, () => rpc('runAction', { actionId: chosen.id, path, offset }))
 }
 
-// Create view: Claude reads the class and makes a view of it, in the background; then it opens in a tab.
-export async function createView(path: string, offset: number, name: string) {
-  const line = editor.getModel()!.getPositionAt(offset).lineNumber
-  const result = await withThoughtLine(path, line, `Making a view of ${name}`, () => rpc('createView', { path, offset }), {
-    progress: 'view',
-    cancel: () => rpc('cancelView', {})
-  })
-  if (!result.success || !result.view) {
-    setStatus(result.message ?? `No view of ${name}`)
+// Create view: Claude reads the class and makes a view of it, in the background, in the tab of the view.
+async function createView(path: string, offset: number) {
+  const target = await rpc('getViewTarget', { path, offset })
+  if (!target) {
+    setStatus('Views are made of classes')
     return
   }
-  setStatus(`View of ${name} made: what it traces is rewritten from the next run on`)
-  viewsChanged()
-  await openView(result.view.type)
+  await makeView(path, offset, target.type, target.name)
 }
 
 // A name used before it exists becomes an injected interface with a class behind it, written by Claude.

@@ -103,6 +103,9 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('getLastWorkspace', () => readSettings().lastWorkspace ?? null)
   ipcMain.handle('setLastWorkspace', (_event, path: string) => updateSettings({ lastWorkspace: path }))
+  // Synchronous: the renderer needs them before it builds the editor.
+  ipcMain.on('readPreferences', (event) => (event.returnValue = readSettings().preferences ?? {}))
+  ipcMain.handle('writePreferences', (_event, preferences: unknown) => updateSettings({ preferences }))
 
   ipcMain.handle('build', (event, path: string) => build(event.sender, path))
   ipcMain.handle('run', (event, projectPath: string) => run(event.sender, projectPath))

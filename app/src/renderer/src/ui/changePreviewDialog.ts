@@ -1,4 +1,5 @@
 import { monaco } from '../editor'
+import { openModal } from './modal'
 import type { ChangeProposal, Choice, SafeDeleteChoices, Usage } from '../../../shared/protocol'
 
 // Before a change across files goes in: what goes, what still uses it, what could go along, the new files whole
@@ -16,24 +17,25 @@ export function showChangePreview(title: string, initial: ChangeProposal, option
   return new Promise((resolve) => {
     let proposal = initial
 
-    const overlay = document.createElement('div')
-    overlay.className = 'dialog-overlay light'
-    overlay.innerHTML = `
-      <form class="dialog change-preview">
-        <div class="dialog-title"></div>
+    const modal = openModal({
+      title,
+      className: 'change-preview',
+      form: true,
+      light: true,
+      onCancel: () => close(false),
+      body: `
         <div class="change-files"></div>
         <div class="note"></div>
         <div class="buttons">
           <button type="submit" class="primary">Apply</button>
           <button type="button" class="cancel">Cancel</button>
-        </div>
-      </form>`
+        </div>`
+    })
 
-    const form = overlay.querySelector('form')!
+    const form = modal.element as HTMLFormElement
     const files = form.querySelector<HTMLElement>('.change-files')!
     const note = form.querySelector<HTMLElement>('.note')!
     const applyButton = form.querySelector<HTMLButtonElement>('.primary')!
-    form.querySelector('.dialog-title')!.textContent = title
     const name = (path: string) => path.split(/[\\/]/).pop()!
 
     function render() {
@@ -171,7 +173,7 @@ export function showChangePreview(title: string, initial: ChangeProposal, option
 
     const close = (apply: boolean) => {
       asking++
-      overlay.remove()
+      modal.close()
       resolve(apply ? proposal : null)
     }
     form.onsubmit = (e) => {
@@ -179,12 +181,8 @@ export function showChangePreview(title: string, initial: ChangeProposal, option
       if (!applyButton.disabled) close(true)
     }
     form.querySelector<HTMLButtonElement>('.cancel')!.onclick = () => close(false)
-    overlay.onkeydown = (e) => {
-      if (e.key === 'Escape') close(false)
-    }
 
     render()
-    document.body.append(overlay)
     applyButton.focus()
   })
 }

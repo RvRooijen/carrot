@@ -1,20 +1,21 @@
 import { currentPath, flushSync } from '../documents'
 import { editor, monaco } from '../editor'
 import { rpc } from '../rpc'
+import { settings } from '../settings'
 import type { TemplateContextKind } from '../../../shared/protocol'
 
 // Live templates, like Rider's: type the abbreviation and press Tab (or pick it from the completion list), then
 // Tab through the fields. Which ones fit where comes from the server: member templates between the members of a
 // type, statement templates among statements. Bodies are Monaco snippets; $TYPE$ is the type the cursor is in.
 
-interface Template {
+export interface Template {
   key: string
   description: string
   context: Exclude<TemplateContextKind, 'none'>
   body: string
 }
 
-const templates: Template[] = [
+export const defaultTemplates: Template[] = [
   { key: 'prop', description: 'Property', context: 'member', body: 'public ${1:int} ${2:Name} { get; set; }$0' },
   { key: 'propg', description: 'Get-only property', context: 'member', body: 'public ${1:int} ${2:Name} { get; }$0' },
   { key: 'field', description: 'Readonly field', context: 'member', body: 'private readonly ${1:int} ${2:_name};$0' },
@@ -30,13 +31,18 @@ const templates: Template[] = [
   { key: 'cw', description: 'Console.WriteLine', context: 'statement', body: 'Console.WriteLine($0);' }
 ]
 
+// The ones from Settings, or the built-in ones.
+function templates() {
+  return settings().templates ?? defaultTemplates
+}
+
 function bodyOf(template: Template, typeName: string | null) {
   return template.body.replaceAll('$TYPE$', typeName ?? 'Type')
 }
 
 // For the completion list: the templates that fit, on top when their key is typed exactly.
 export function templateItems(context: TemplateContextKind, typeName: string | null, range: monaco.IRange): monaco.languages.CompletionItem[] {
-  return templates
+  return templates()
     .filter((t) => t.context === context && (t.key !== 'ctor' || typeName))
     .map((t) => ({
       label: { label: t.key, description: t.description },
@@ -62,7 +68,7 @@ export function registerTemplateTab() {
       const position = editor.getPosition()
       const path = currentPath()
       const word = model && position ? model.getWordUntilPosition(position) : null
-      const candidates = templates.filter((t) => t.key === word?.word)
+      const candidates = templates().filter((t) => t.key === word?.word)
       if (!model || !position || !path || !word || candidates.length === 0) {
         editor.trigger('keyboard', 'tab', null)
         return

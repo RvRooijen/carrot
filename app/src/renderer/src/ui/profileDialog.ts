@@ -1,4 +1,5 @@
 import { editorDefaults, monaco } from '../editor'
+import { openModal } from './modal'
 import { OutputView } from './outputView'
 import { withProgress } from './progress'
 import { rpc } from '../rpc'
@@ -45,19 +46,20 @@ export function showProfileDialog(options: ProfileDialogOptions): Promise<Profil
     // the same value asked again).
     let asked = new Map<string, 'new' | 'changed' | 'asked again'>()
 
-    const overlay = document.createElement('div')
-    overlay.className = 'dialog-overlay'
     // The options page grows as it goes: projects and Analyze first, then the options.
-    overlay.innerHTML = `
-      <div class="dialog profiles">
-        <div class="dialog-title">
-          <span>${options.isNew ? 'New run profile' : 'Edit run profile'}</span>
-          <span class="profile-pages">
-            <button type="button" class="page-link" data-page="options">1 Options</button>
-            <span class="page-arrow">›</span>
-            <button type="button" class="page-link" data-page="steps">2 Steps</button>
-          </span>
-        </div>
+    const modal = openModal({
+      title: options.isNew ? 'New run profile' : 'Edit run profile',
+      className: 'profiles',
+      onCancel: () => close(null),
+      // Escape inside the JSON editor is for its own widgets.
+      ignoreEscapeIn: '.steps-editor',
+      header: `
+        <span class="profile-pages">
+          <button type="button" class="page-link" data-page="options">1 Options</button>
+          <span class="page-arrow">›</span>
+          <button type="button" class="page-link" data-page="steps">2 Steps</button>
+        </span>`,
+      body: `
         <div class="profile-editor page-options">
           <section class="profile-section">
             <label class="field-row"><span>Name</span><input name="name" spellcheck="false" /></label>
@@ -97,10 +99,11 @@ export function showProfileDialog(options: ProfileDialogOptions): Promise<Profil
           <button type="button" class="try-run">Try run</button>
           <button type="button" class="save primary">Save</button>
           <button type="button" class="cancel">Cancel</button>
-        </div>
-      </div>`
+        </div>`
+    })
+    const root = modal.element
 
-    const $ = <T extends HTMLElement>(selector: string) => overlay.querySelector<T>(selector)!
+    const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!
     const nameInput = $<HTMLInputElement>('[name=name]')
     const projectList = $('.projects')
     const summary = $('.summary')
@@ -129,7 +132,6 @@ export function showProfileDialog(options: ProfileDialogOptions): Promise<Profil
     // A profile that has steps opens on them.
     let page: 'options' | 'steps' = profile.steps.length ? 'steps' : 'options'
 
-    document.body.append(overlay)
     const stepsEditor = monaco.editor.create($('.steps-editor'), {
       ...editorDefaults,
       language: 'json',
@@ -294,7 +296,7 @@ export function showProfileDialog(options: ProfileDialogOptions): Promise<Profil
       const onSteps = page === 'steps'
       $('.page-options').hidden = onSteps
       $('.page-steps').hidden = !onSteps
-      for (const link of overlay.querySelectorAll<HTMLButtonElement>('.page-link')) {
+      for (const link of root.querySelectorAll<HTMLButtonElement>('.page-link')) {
         link.classList.toggle('current', link.dataset.page === page)
         link.disabled = busy || (link.dataset.page === 'steps' && !hasSteps)
       }
@@ -474,17 +476,17 @@ export function showProfileDialog(options: ProfileDialogOptions): Promise<Profil
       stopListening()
       stepsEditor.getModel()?.dispose()
       stepsEditor.dispose()
-      overlay.remove()
+      modal.close()
       resolve(result)
     }
 
-    overlay.querySelector<HTMLButtonElement>('.delete-profile')?.addEventListener('click', () => {
+    root.querySelector<HTMLButtonElement>('.delete-profile')?.addEventListener('click', () => {
       if (busy || !confirm(`Delete run profile ${profile.name}?`)) return
       close({ action: 'delete' })
     })
 
     $<HTMLButtonElement>('.cancel').onclick = () => close(null)
-    for (const link of overlay.querySelectorAll<HTMLButtonElement>('.page-link')) link.onclick = () => showPage(link.dataset.page as 'options' | 'steps')
+    for (const link of root.querySelectorAll<HTMLButtonElement>('.page-link')) link.onclick = () => showPage(link.dataset.page as 'options' | 'steps')
     saveButton.onclick = () => {
       if (busy || saveButton.hidden || !commit()) return
       if (!profile.name) {
@@ -496,11 +498,6 @@ export function showProfileDialog(options: ProfileDialogOptions): Promise<Profil
         return
       }
       close({ action: 'save', profile })
-    }
-
-    overlay.onkeydown = (e) => {
-      // Escape inside the JSON editor is for its own widgets.
-      if (e.key === 'Escape' && !(e.target as HTMLElement).closest('.steps-editor')) close(null)
     }
 
     load()

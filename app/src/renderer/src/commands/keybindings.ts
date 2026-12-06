@@ -1,11 +1,14 @@
 import { closeActive, openDocument, saveActive, saveAll } from '../documents'
 import { editor, monaco } from '../editor'
 import { rpc } from '../rpc'
+import { onSettingsChanged, settings } from '../settings'
 import { toggle } from '../ui/bottomPanel'
+import { isModalOpen } from '../ui/modal'
 import { toggleCanvas } from '../pages'
 import { toggleProblems } from '../ui/problems'
 import { showSearch } from '../ui/searchPopup'
 import { showFind } from '../ui/findPopup'
+import { showSettings } from '../ui/settingsWindow'
 import { setStatus } from '../ui/status'
 import { build, run, stop } from './buildRun'
 import { extractMethod, rename, safeDelete, showGenerate, showSymbolActions } from './codeActions'
@@ -13,86 +16,125 @@ import { back, forward } from './history'
 import { findUsages, goToDefinition } from './navigation'
 import { redo, undo } from './operations'
 
-export function registerKeybindings() {
-  const { KeyMod, KeyCode } = monaco
+// Keys are written as Settings shows them: modifiers and a key joined with +, a chord as two of those with a space
+// between, like "Ctrl+R R". Editor commands only work while the editor has focus; the others anywhere, but not
+// while a modal window is open.
 
-  editor.addAction({ id: 'ide.save', label: 'Save', keybindings: [KeyMod.CtrlCmd | KeyCode.KeyS], run: saveActive })
-  editor.addAction({
+export interface Command {
+  id: string
+  label: string
+  scope: 'editor' | 'global'
+  keys: string[]
+  run: () => void
+}
+
+export const commands: Command[] = [
+  { id: 'ide.save', label: 'Save', scope: 'editor', keys: ['Ctrl+S'], run: saveActive },
+  {
     id: 'ide.saveAll',
     label: 'Save all',
-    keybindings: [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyS],
+    scope: 'editor',
+    keys: ['Ctrl+Shift+S'],
     run: async () => {
       await saveAll()
       setStatus('Saved all files')
     }
-  })
-  editor.addAction({ id: 'ide.closeTab', label: 'Close tab', keybindings: [KeyMod.CtrlCmd | KeyCode.F4], run: closeActive })
-  editor.addAction({ id: 'ide.actions', label: 'Symbol actions', keybindings: [KeyMod.Alt | KeyCode.Enter], run: showSymbolActions })
-  editor.addAction({ id: 'ide.generate', label: 'Generate', keybindings: [KeyMod.Alt | KeyCode.Insert], run: showGenerate })
-  editor.addAction({ id: 'ide.undo', label: 'Undo', keybindings: [KeyMod.CtrlCmd | KeyCode.KeyZ], run: undo })
-  editor.addAction({
-    id: 'ide.redo',
-    label: 'Redo',
-    keybindings: [KeyMod.CtrlCmd | KeyCode.KeyY, KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyZ],
-    run: redo
-  })
-  editor.addAction({
-    id: 'ide.rename',
-    label: 'Rename',
-    keybindings: [KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyCode.KeyR), KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyMod.CtrlCmd | KeyCode.KeyR)],
-    run: rename
-  })
-  editor.addAction({
-    id: 'ide.extractMethod',
-    label: 'Extract method',
-    keybindings: [KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyCode.KeyM), KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyMod.CtrlCmd | KeyCode.KeyM)],
-    run: extractMethod
-  })
-  editor.addAction({
-    id: 'ide.safeDelete',
-    label: 'Safe delete',
-    keybindings: [KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyCode.KeyD), KeyMod.chord(KeyMod.CtrlCmd | KeyCode.KeyR, KeyMod.CtrlCmd | KeyCode.KeyD)],
-    run: safeDelete
-  })
-  editor.addAction({ id: 'ide.goToDefinition', label: 'Go to definition', keybindings: [KeyCode.F12], run: goToDefinition })
-  editor.addAction({ id: 'ide.findUsages', label: 'Find usages', keybindings: [KeyMod.Shift | KeyCode.F12], run: findUsages })
+  },
+  { id: 'ide.closeTab', label: 'Close tab', scope: 'editor', keys: ['Ctrl+F4'], run: closeActive },
+  { id: 'ide.actions', label: 'Symbol actions', scope: 'editor', keys: ['Alt+Enter'], run: showSymbolActions },
+  { id: 'ide.generate', label: 'Generate', scope: 'editor', keys: ['Alt+Insert'], run: showGenerate },
+  { id: 'ide.undo', label: 'Undo', scope: 'editor', keys: ['Ctrl+Z'], run: undo },
+  { id: 'ide.redo', label: 'Redo', scope: 'editor', keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], run: redo },
+  { id: 'ide.rename', label: 'Rename', scope: 'editor', keys: ['Ctrl+R R', 'Ctrl+R Ctrl+R'], run: rename },
+  { id: 'ide.extractMethod', label: 'Extract method', scope: 'editor', keys: ['Ctrl+R M', 'Ctrl+R Ctrl+M'], run: extractMethod },
+  { id: 'ide.safeDelete', label: 'Safe delete', scope: 'editor', keys: ['Ctrl+R D', 'Ctrl+R Ctrl+D'], run: safeDelete },
+  { id: 'ide.goToDefinition', label: 'Go to definition', scope: 'editor', keys: ['F12'], run: goToDefinition },
+  { id: 'ide.findUsages', label: 'Find usages', scope: 'editor', keys: ['Shift+F12'], run: findUsages },
+  {
+    id: 'ide.search',
+    label: 'Search everywhere',
+    scope: 'global',
+    keys: ['Ctrl+T'],
+    run: () =>
+      showSearch({
+        search: (query) => rpc('search', { query }),
+        onChoose: (result, line) =>
+          openDocument(result.path, line !== undefined ? { line, column: 1 } : result.kind === 'file' ? undefined : result.offset)
+      })
+  },
+  {
+    id: 'ide.findInFiles',
+    label: 'Find in files',
+    scope: 'global',
+    keys: ['Ctrl+Shift+F'],
+    run: () => showFind(selectedOrWord(), (match) => openDocument(match.path, match.offset))
+  },
+  { id: 'ide.back', label: 'Back', scope: 'global', keys: ['Ctrl+-'], run: back },
+  { id: 'ide.forward', label: 'Forward', scope: 'global', keys: ['Ctrl+Shift+-'], run: forward },
+  { id: 'ide.build', label: 'Build', scope: 'global', keys: ['Ctrl+Shift+B'], run: build },
+  { id: 'ide.run', label: 'Run', scope: 'global', keys: ['Shift+F10'], run: run },
+  { id: 'ide.stop', label: 'Stop', scope: 'global', keys: ['Ctrl+F2'], run: stop },
+  { id: 'ide.runPanel', label: 'Show run panel', scope: 'global', keys: ['Alt+4'], run: () => toggle('run') },
+  { id: 'ide.canvas', label: 'Show canvas', scope: 'global', keys: ['Alt+5'], run: () => toggleCanvas() },
+  { id: 'ide.problems', label: 'Show problems', scope: 'global', keys: ['Alt+6'], run: toggleProblems },
+  { id: 'ide.settings', label: 'Settings', scope: 'global', keys: ['Ctrl+Alt+S'], run: showSettings }
+]
+
+function keysOf(command: Command) {
+  return settings().keybindings[command.id] ?? command.keys
+}
+
+let editorActions: monaco.IDisposable[] = []
+let globalBindings: { strokes: Stroke[]; run: () => void }[] = []
+
+export function registerKeybindings() {
+  apply()
+  onSettingsChanged(apply)
 
   // Captured on window so these also work when the editor does not have focus.
-  const global: { matches: (e: KeyboardEvent) => boolean; run: () => void }[] = [
-    { matches: (e) => e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '6', run: toggleProblems },
-    {
-      matches: (e) => e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f',
-      run: () => showFind(selectedOrWord(), (match) => openDocument(match.path, match.offset))
-    },
-    { matches: (e) => e.ctrlKey && !e.shiftKey && !e.altKey && (e.code === 'Minus' || e.code === 'NumpadSubtract'), run: back },
-    { matches: (e) => e.ctrlKey && e.shiftKey && !e.altKey && (e.code === 'Minus' || e.code === 'NumpadSubtract'), run: forward },
-    { matches: (e) => e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '4', run: () => toggle('run') },
-    { matches: (e) => e.altKey && !e.ctrlKey && !e.shiftKey && e.key === '5', run: () => toggleCanvas() },
-    { matches: (e) => e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b', run: build },
-    { matches: (e) => e.shiftKey && !e.ctrlKey && !e.altKey && e.key === 'F10', run: run },
-    { matches: (e) => e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'F2', run: stop },
-    {
-      matches: (e) => e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 't',
-      run: () =>
-        showSearch({
-          search: (query) => rpc('search', { query }),
-          onChoose: (result, line) =>
-            openDocument(result.path, line !== undefined ? { line, column: 1 } : result.kind === 'file' ? undefined : result.offset)
-        })
-    }
-  ]
-
+  let pending: { strokes: Stroke[]; timer: number } | null = null
   window.addEventListener(
     'keydown',
     (e) => {
-      const binding = global.find((b) => b.matches(e))
-      if (!binding) return
+      if (isModalOpen() || isModifier(e.code)) return
+      const stroke = strokeOf(e)
+      const startsWith = (typed: Stroke[]) =>
+        globalBindings.filter((b) => typed.every((s, i) => b.strokes[i] && sameStroke(s, b.strokes[i])))
+      let typed = pending ? [...pending.strokes, stroke] : [stroke]
+      let matching = startsWith(typed)
+      if (pending) {
+        window.clearTimeout(pending.timer)
+        pending = null
+        // Not the second key of a chord: a key on its own.
+        if (matching.length === 0) matching = startsWith((typed = [stroke]))
+      }
+      if (matching.length === 0) return
       e.preventDefault()
       e.stopPropagation()
-      binding.run()
+      const complete = matching.find((b) => b.strokes.length === typed.length)
+      if (complete) complete.run()
+      else pending = { strokes: typed, timer: window.setTimeout(() => (pending = null), 1500) }
     },
     true
   )
+}
+
+function apply() {
+  for (const action of editorActions) action.dispose()
+  editorActions = []
+  globalBindings = []
+
+  for (const command of commands) {
+    const parsed = keysOf(command)
+      .map(parseKeys)
+      .filter((strokes): strokes is Stroke[] => strokes !== null)
+    if (command.scope === 'editor') {
+      const keybindings = parsed.map(monacoKeybinding).filter((k): k is number => k !== null)
+      editorActions.push(editor.addAction({ id: command.id, label: command.label, keybindings, run: command.run }))
+    } else {
+      for (const strokes of parsed) globalBindings.push({ strokes, run: command.run })
+    }
+  }
 }
 
 // What to search for to start with: the selection if it is on one line, else the word at the cursor.
@@ -102,4 +144,97 @@ function selectedOrWord() {
   if (!model || !selection) return ''
   if (!selection.isEmpty() && selection.startLineNumber === selection.endLineNumber) return model.getValueInRange(selection)
   return model.getWordAtPosition(selection.getPosition())?.word ?? ''
+}
+
+// One key press: modifiers and the key as KeyboardEvent.code has it.
+export interface Stroke {
+  ctrl: boolean
+  shift: boolean
+  alt: boolean
+  code: string
+}
+
+// Keys written as a character, and the ones whose name differs from their code.
+const keyCodes: Record<string, string> = {
+  '-': 'Minus',
+  '=': 'Equal',
+  '[': 'BracketLeft',
+  ']': 'BracketRight',
+  ';': 'Semicolon',
+  "'": 'Quote',
+  ',': 'Comma',
+  '.': 'Period',
+  '/': 'Slash',
+  '\\': 'Backslash',
+  '`': 'Backquote',
+  Up: 'ArrowUp',
+  Down: 'ArrowDown',
+  Left: 'ArrowLeft',
+  Right: 'ArrowRight'
+}
+const keyNames = Object.fromEntries(Object.entries(keyCodes).map(([name, code]) => [code, name]))
+const namedKeys = ['Enter', 'Tab', 'Escape', 'Space', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown']
+// The numeric keypad's keys count as their counterparts.
+const aliases: Record<string, string> = { NumpadSubtract: 'Minus', NumpadAdd: 'Equal', NumpadEnter: 'Enter' }
+
+function codeOfKey(key: string): string | null {
+  if (/^[A-Z]$/i.test(key)) return 'Key' + key.toUpperCase()
+  if (/^[0-9]$/.test(key)) return 'Digit' + key
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(key)) return key
+  if (namedKeys.includes(key)) return key
+  return keyCodes[key] ?? null
+}
+
+function keyOfCode(code: string): string | null {
+  code = aliases[code] ?? code
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3)
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5)
+  if (/^F\d+$/.test(code) || namedKeys.includes(code)) return code
+  return keyNames[code] ?? null
+}
+
+function parseKeys(text: string): Stroke[] | null {
+  const strokes = text.trim().split(/\s+/).map(parseStroke)
+  return strokes.length > 0 && strokes.length <= 2 && strokes.every((s) => s !== null) ? (strokes as Stroke[]) : null
+}
+
+function parseStroke(text: string): Stroke | null {
+  // The last part is the key; "Ctrl+-" splits into Ctrl and -.
+  const parts = text.split('+')
+  const key = parts.pop()
+  const modifiers = parts.map((p) => p.toLowerCase())
+  const code = key && codeOfKey(key)
+  if (!code || modifiers.some((m) => !['ctrl', 'shift', 'alt'].includes(m))) return null
+  return { ctrl: modifiers.includes('ctrl'), shift: modifiers.includes('shift'), alt: modifiers.includes('alt'), code }
+}
+
+export function isModifier(code: string) {
+  return /^(Control|Shift|Alt|Meta|OS)(Left|Right)?$/.test(code)
+}
+
+export function strokeOf(e: KeyboardEvent): Stroke {
+  return { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, code: aliases[e.code] ?? e.code }
+}
+
+// As Settings writes it, or null for a key it has no name for.
+export function formatStroke(stroke: Stroke) {
+  const key = keyOfCode(stroke.code)
+  if (!key) return null
+  return [stroke.ctrl && 'Ctrl', stroke.shift && 'Shift', stroke.alt && 'Alt', key].filter(Boolean).join('+')
+}
+
+function sameStroke(a: Stroke, b: Stroke) {
+  return a.ctrl === b.ctrl && a.shift === b.shift && a.alt === b.alt && a.code === b.code
+}
+
+function monacoKeybinding(strokes: Stroke[]): number | null {
+  const { KeyMod, KeyCode } = monaco
+  const codes = strokes.map((s) => {
+    const name = s.code.startsWith('Arrow') ? s.code.slice(5) + 'Arrow' : s.code
+    const keyCode = KeyCode[name as keyof typeof KeyCode]
+    if (keyCode === undefined) return null
+    return (s.ctrl ? KeyMod.CtrlCmd : 0) | (s.shift ? KeyMod.Shift : 0) | (s.alt ? KeyMod.Alt : 0) | keyCode
+  })
+  if (codes.some((c) => c === null)) return null
+  return codes.length === 2 ? KeyMod.chord(codes[0]!, codes[1]!) : codes[0]!
 }

@@ -97,12 +97,25 @@ public sealed partial class ViewMaker(ClaudeCli claude, WorkspaceState workspace
         notifications.Progress("view", label);
         try
         {
-            var reply = await claude.CallAsync(new ClaudeCall(SystemPrompt, prompt, folder)
+            var call = new ClaudeCall(SystemPrompt, prompt, folder)
             {
                 Tools = ["Read", "Grep", "Glob"],
                 TimeLimit = TimeSpan.FromMinutes(10),
+                KeepSession = true,
                 OnActivity = text => notifications.Progress("view", text),
-            }, cancel.Token);
+            };
+            var reply = await claude.CallAsync(call, cancel.Token);
+
+            // A reply that describes the view instead of being it gets one more turn to write it.
+            if (Html(reply.Text) == null && reply.SessionId != null)
+            {
+                Console.Error.WriteLine($"View of {type} without html, asking again. The reply was:\n{reply.Text}");
+                reply = await claude.CallAsync(call with
+                {
+                    Prompt = "Now write the view: reply with the one complete HTML file in a ```html code block, and nothing else.",
+                    Resume = reply.SessionId,
+                }, cancel.Token);
+            }
 
             if (Html(reply.Text) is not { } html)
                 return new ViewResult(false, $"Claude wrote no view: {Shorten(reply.Text)}", null);

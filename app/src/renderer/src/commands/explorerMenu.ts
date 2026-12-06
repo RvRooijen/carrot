@@ -6,7 +6,7 @@ import { renderSidebar, type ExplorerNode } from '../ui/sidebar'
 import { setStatus } from '../ui/status'
 import { isOpen } from '../ui/tabs'
 import { buildPath, isRunnable, runProject } from './buildRun'
-import { createView } from './codeActions'
+import { makeView } from '../canvas/viewMaking'
 import { openView } from '../pages'
 
 // Right click in the solution explorer.
@@ -52,10 +52,7 @@ async function viewItems(path: string): Promise<MenuItem[]> {
       label: 'Create view',
       items: classes.map((c) => ({
         label: c.hasView ? `${c.name} (recreate)` : c.name,
-        run: async () => {
-          await openDocument(path, c.offset)
-          await createView(path, c.offset, c.name)
-        }
+        run: () => makeView(path, c.offset, c.type, c.name)
       }))
     }
   ]

@@ -44,6 +44,15 @@ public sealed class ViewEndpoints(WorkspaceState workspace, SymbolLocator locato
             .ToList();
     }
 
+    // The class Create view would make a view of, so its tab can open while Claude works.
+    public async Task<FileClass?> GetViewTarget(PositionRequest request)
+    {
+        if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (_, symbol, _) || ClassOf(symbol) is not { } type)
+            return null;
+        var name = Symbols.Metadata(type);
+        return new FileClass(name, type.Name, request.Offset, store.Exists(name));
+    }
+
     // Create view on the class under the cursor (or the class the cursor is in).
     public async Task<ViewResult> CreateView(PositionRequest request)
     {
