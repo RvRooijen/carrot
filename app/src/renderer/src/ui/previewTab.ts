@@ -1,23 +1,26 @@
 import { fillComponents, type RazorPage } from '../components'
 import { copiedAttributes } from '../cssPreview'
 import { flushSync, openDocument, openPage } from '../documents'
-import { editor, monaco, pathOf } from '../editor'
+import { editor, monaco, onEditor, pathOf } from '../editor'
 import { componentTag, copyContent, elementAround, inCodeBlock } from '../markup'
 import { componentAttribute, razorToHtml, startAttribute } from '../razorHtml'
 import { rpc } from '../rpc'
 import { parseStyles, ruleHeaders, selectorAt, withoutStates, type Styles } from '../styles'
+import { onWindow, windowOf } from '../windows'
 import { closeContextMenu, showContextMenu, type MenuItem } from './contextMenu'
 import { icons } from './icons'
 import { askText } from './inputDialog'
 import { setStatus } from './status'
-import { activeTab, addPage, lastActiveFile, type Page } from './tabs'
+import { activeTab, addPage, fileInEditor, isPageShown, openPaths, type Page } from './tabs'
 import type { ElementUsage, RazorComponent, Stylesheet } from '../../../shared/protocol'
 
 // A tab with the page of the Razor, HTML or CSS file you were in last, as it looks with the project's CSS. What the
-// cursor was in is outlined, and a click on the page goes to the tag.
+// cursor is in is outlined, and a click on the page goes to the tag. Beside the code or in a window of its own it follows
+// what is typed.
 
 const previewId = 'ide:preview'
-const pane = document.getElementById('preview')!
+const pane = document.createElement('div')
+pane.id = 'preview'
 const bar = document.createElement('div')
 bar.className = 'preview-bar'
 const fileLabel = document.createElement('span')
@@ -37,7 +40,15 @@ message.hidden = true
 const frame = document.createElement('iframe')
 frame.setAttribute('sandbox', 'allow-same-origin')
 frame.srcdoc = '<!doctype html><html><head></head><body></body></html>'
-const loaded = new Promise<Document>((resolve) => (frame.onload = () => resolve(frame.contentDocument!)))
+// The document in the frame. Moved to another group or window the frame can load again, with a new one.
+let loaded: Document | null = null
+frame.onload = () => {
+  loaded = frame.contentDocument!
+  shown = null
+  overlays = []
+  listen(loaded)
+  schedule(0)
+}
 
 // A whole page is laid out at least this wide and scaled to fit, so it is the desktop version of it.
 const desktopWidth = 1280
@@ -66,7 +77,10 @@ const tab: Page = {
   title: 'Preview',
   icon: icons.preview,
   element: pane,
-  onShow: () => schedule(0),
+  onShow: () => {
+    followSize()
+    refresh()
+  },
   onClose: () => setEnabled(false)
 }
 let timer: number | undefined
@@ -77,6 +91,8 @@ let shown: {
   path: string
   text: string
   html: string
+  // What the component you are in is made into, when that is not the page itself.
+  ownHtml: string
   components: Map<string, RazorComponent>
   page: RazorPage
   sheets: Stylesheet[]
@@ -92,13 +108,33 @@ const branches = new Map<string, Map<number, number>>()
 const previewLanguages = ['razor', 'html', 'css']
 
 // In the corner of a file the preview can show.
-const openButton = document.createElement('button')
-openButton.className = 'icon-button open-preview'
-openButton.title = 'Show in the preview'
-openButton.innerHTML = icons.preview
-openButton.hidden = true
-openButton.onmousedown = (event) => event.preventDefault()
-openButton.onclick = openPreview
+function addOpenButton(target: monaco.editor.IStandaloneCodeEditor) {
+  const button = document.createElement('button')
+  button.className = 'icon-button open-preview'
+  button.title = 'Show in the preview'
+  button.innerHTML = icons.preview
+  button.hidden = true
+  button.onmousedown = (event) => event.preventDefault()
+  button.onclick = openPreview
+  target.addOverlayWidget({
+    getId: () => 'ide.openPreview',
+    getDomNode: () => button,
+    getPosition: () => ({ preference: monaco.editor.OverlayWidgetPositionPreference.TOP_RIGHT_CORNER })
+  })
+  target.onDidChangeModel(() => (button.hidden = !previewLanguages.includes(target.getModel()?.getLanguageId() ?? '')))
+}
+
+// The observer of the window the preview is in, as one of another window sleeps while that is not visible.
+let sizeObserver: { window: Window; stop: () => void } | null = null
+
+function followSize() {
+  const target = windowOf(stage) as Window & typeof globalThis
+  if (sizeObserver?.window === target) return
+  sizeObserver?.stop()
+  const observer = new target.ResizeObserver(fit)
+  observer.observe(stage)
+  sizeObserver = { window: target, stop: () => observer.disconnect() }
+}
 
 export function initPreview() {
   bar.append(fileLabel, zoomOut, zoomLevel, zoomIn, viewPicker)
@@ -111,23 +147,34 @@ export function initPreview() {
   zoomLevel.onclick = () => setZoom(null)
   dragToScroll(stage)
   stage.addEventListener('wheel', (event) => zoomWithWheel(event, event.clientX, event.clientY), { passive: false })
-  loaded.then(listen)
-  new ResizeObserver(fit).observe(stage)
 
-  editor.addOverlayWidget({
-    getId: () => 'ide.openPreview',
-    getDomNode: () => openButton,
-    getPosition: () => ({ preference: monaco.editor.OverlayWidgetPositionPreference.TOP_RIGHT_CORNER })
-  })
-  editor.onDidChangeModel(() => {
-    const language = editor.getModel()?.getLanguageId()
-    openButton.hidden = !language || !previewLanguages.includes(language)
-    // Every file is closed, or another workspace was opened.
-    if (!language) lastMarkup = openedFrom = null
-    else if (enabled && previewLanguages.includes(language)) addPage(previewId, tab)
+  onEditor((source) => {
+    addOpenButton(source)
+    source.onDidChangeModel(() => {
+      if (enabled && previewLanguages.includes(source.getModel()?.getLanguageId() ?? '')) addPage(previewId, tab)
+      if (source === editor) activeFileChanged()
+    })
+    source.onDidChangeCursorPosition(() => source === editor && schedule(60))
+    source.onDidChangeModelContent(() => source === editor && schedule(120))
   })
   // Files can have changed in another program.
-  window.addEventListener('focus', () => schedule(0))
+  onWindow((target) => target.addEventListener('focus', refresh))
+}
+
+// Also by going to another group.
+export function activeFileChanged() {
+  if (openPaths().length === 0) lastMarkup = openedFrom = null
+  refresh()
+}
+
+function refresh() {
+  forgetFiles()
+  schedule(0)
+}
+
+// For tabs that come back after a restart.
+export function previewPage(id: string) {
+  return id === previewId && enabled ? tab : null
 }
 
 export function isPreview(id: string) {
@@ -142,7 +189,7 @@ export async function openPreview() {
 
 // To the preview, and from there back to the file.
 export function togglePreview() {
-  const file = lastActiveFile()
+  const file = fileInEditor()
   if (activeTab() !== previewId) openPreview()
   else if (file) openDocument(file)
 }
@@ -158,10 +205,9 @@ function schedule(delay: number) {
 }
 
 async function update() {
-  if (activeTab() !== previewId) return
+  // While the frame loads there is nothing to draw on; it asks again when it is done.
+  if (!isPageShown(previewId) || !loaded || frame.contentDocument !== loaded) return
   const current = ++request
-  forgetFiles()
-  // The file behind the tab.
   const model = editor.getModel()
   const path = (model && pathOf(model.uri)) ?? ''
   const isCss = model?.getLanguageId() === 'css'
@@ -181,10 +227,10 @@ async function update() {
   const text = markupPath === path ? ownText : await textOf(markupPath)
   const isOwn = markupPath === path
   // In a component on the page, its own branches follow the cursor.
-  if (!isOwn && !isCss && /\.razor$/i.test(path)) toHtml(path, ownText, offset)
+  const ownHtml = !isOwn && !isCss && /\.razor$/i.test(path) ? toHtml(path, ownText, offset) : ''
   const html = toHtml(markupPath, text, isCss ? hiddenClass(markupPath, text, selector) : isOwn ? offset : -1)
-  const components = html.includes(`${componentAttribute}=`) ? await componentsFor(markupPath) : noComponents
-  const isSame = shown?.path === markupPath && shown.html === html && shown.components === components
+  const components = html.includes(`${componentAttribute}=`) ? withOwnText(await componentsFor(markupPath), path, ownText) : noComponents
+  const isSame = shown?.path === markupPath && shown.html === html && shown.ownHtml === ownHtml && shown.components === components
   const filled = isSame ? shown!.page : fillComponents(markupPath, text, html, components, (file) => branches.get(file))
 
   let sheets = [...(await stylesheetsFor(markupPath)), ...filled.sheets]
@@ -195,11 +241,12 @@ async function update() {
   const styles = parseStyles(sheets, text)
   if (!isSame || shown!.styles !== styles) {
     const css = await Promise.all(styles.sheets.map(({ path: from, sheet }) => cssText(sheet, from.startsWith('<style>') ? markupPath : from)))
-    const page = await loaded
+    const page = loaded
+    if (!page) return
     const body = await buildBody(page, filled)
-    if (current !== request) return
+    if (current !== request || page !== loaded) return
     draw(page, css, body, shown?.path === markupPath)
-    shown = { path: markupPath, text, html, components, page: filled, sheets, styles }
+    shown = { path: markupPath, text, html, ownHtml, components, page: filled, sheets, styles }
     findOverlays(page)
     fit()
   }
@@ -290,6 +337,16 @@ function componentsFor(path: string) {
     components = { path, byName }
   }
   return components.byName
+}
+
+// A component that is being typed in, with its text as it is now.
+let typed: { base: Map<string, RazorComponent>; text: string; result: Map<string, RazorComponent> } | null = null
+
+function withOwnText(base: Map<string, RazorComponent>, path: string, text: string) {
+  const component = [...base.values()].find((candidate) => samePath(candidate.path, path))
+  if (!component || component.text === text) return base
+  if (typed?.base !== base || typed.text !== text) typed = { base, text, result: new Map(base).set(component.name, { ...component, text }) }
+  return typed.result
 }
 
 function asset(from: string, url: string) {
@@ -759,7 +816,7 @@ function listen(page: Document) {
     event.preventDefault()
     const element = tagAt(event)
     const box = frame.getBoundingClientRect()
-    if (element) showContextMenu(box.left + event.clientX * scale, box.top + event.clientY * scale, menuFor(element))
+    if (element) showContextMenu(box.left + event.clientX * scale, box.top + event.clientY * scale, menuFor(element), windowOf(pane))
   })
   page.addEventListener('click', (event) => {
     event.preventDefault()

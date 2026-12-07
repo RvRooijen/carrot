@@ -1,4 +1,5 @@
-import { editor, monaco } from '../editor'
+import { allEditors, editor as activeEditor, monaco } from '../editor'
+import { onWindow } from '../windows'
 
 // For an action the person asked for and waits on: a card at the cursor with what it is doing and for how long,
 // the editor dimmed and read-only meanwhile, and Esc to cancel. What the editor does by itself uses the quiet
@@ -9,6 +10,8 @@ let active: { cancel: () => void } | null = null
 // Resolves with what work gives, or null when cancelled.
 export async function whileRequested<T>(label: string, work: () => Promise<T>, cancel?: () => void): Promise<T | null> {
   if (active) return null
+  // The one it started in, also when the person goes to another one meanwhile.
+  const editor = activeEditor
 
   const node = document.createElement('div')
   node.className = 'busy-card'
@@ -59,23 +62,28 @@ export async function whileRequested<T>(label: string, work: () => Promise<T>, c
     return cancelled ? null : result
   } finally {
     window.clearInterval(timer)
-    if (anchored) editor.removeContentWidget(widget)
-    else editor.removeOverlayWidget(overlay)
-    container.classList.remove('busy')
-    editor.updateOptions({ readOnly: wasReadOnly })
     active = null
-    editor.focus()
+    // Its group can be closed by now.
+    if (allEditors().includes(editor)) {
+      if (anchored) editor.removeContentWidget(widget)
+      else editor.removeOverlayWidget(overlay)
+      container.classList.remove('busy')
+      editor.updateOptions({ readOnly: wasReadOnly })
+      if (editor === activeEditor) editor.focus()
+    }
   }
 }
 
-window.addEventListener(
-  'keydown',
-  (e) => {
-    if (e.key === 'Escape' && active) {
-      e.preventDefault()
-      e.stopPropagation()
-      active.cancel()
-    }
-  },
-  true
+onWindow((target) =>
+  target.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && active) {
+        e.preventDefault()
+        e.stopPropagation()
+        active.cancel()
+      }
+    },
+    true
+  )
 )

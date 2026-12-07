@@ -1,3 +1,5 @@
+import { activeWindow, onWindow } from '../windows'
+
 export type MenuItem =
   | { label: string; run: () => void; disabled?: boolean }
   | { label: string; items: MenuItem[]; disabled?: boolean }
@@ -10,10 +12,10 @@ export function closeContextMenu() {
   open = null
 }
 
-export function showContextMenu(x: number, y: number, items: MenuItem[]) {
+export function showContextMenu(x: number, y: number, items: MenuItem[], target = activeWindow()) {
   closeContextMenu()
   open = menu(items)
-  document.body.append(open)
+  target.document.body.append(open)
   keepOnScreen(open, x, y)
 }
 
@@ -43,7 +45,7 @@ function menu(items: MenuItem[]) {
       element.append(submenu)
       const bounds = row.getBoundingClientRect()
       const width = submenu.getBoundingClientRect().width
-      const x = bounds.right + width > window.innerWidth ? bounds.left - width : bounds.right
+      const x = bounds.right + width > element.ownerDocument.defaultView!.innerWidth ? bounds.left - width : bounds.right
       keepOnScreen(submenu, x, bounds.top - 4)
     }
     if (!disabled && 'run' in item)
@@ -58,14 +60,17 @@ function menu(items: MenuItem[]) {
 
 function keepOnScreen(element: HTMLElement, x: number, y: number) {
   const bounds = element.getBoundingClientRect()
-  element.style.left = `${Math.max(0, Math.min(x, window.innerWidth - bounds.width - 4))}px`
-  element.style.top = `${Math.max(0, Math.min(y, window.innerHeight - bounds.height - 4))}px`
+  const { innerWidth, innerHeight } = element.ownerDocument.defaultView!
+  element.style.left = `${Math.max(0, Math.min(x, innerWidth - bounds.width - 4))}px`
+  element.style.top = `${Math.max(0, Math.min(y, innerHeight - bounds.height - 4))}px`
 }
 
-window.addEventListener('mousedown', (e) => {
-  if (open && !open.contains(e.target as Node)) closeContextMenu()
+onWindow((target) => {
+  target.addEventListener('mousedown', (e) => {
+    if (open && !open.contains(e.target as Node)) closeContextMenu()
+  })
+  target.addEventListener('keydown', (e) => {
+    if (open && e.key === 'Escape') closeContextMenu()
+  })
+  target.addEventListener('blur', closeContextMenu)
 })
-window.addEventListener('keydown', (e) => {
-  if (open && e.key === 'Escape') closeContextMenu()
-})
-window.addEventListener('blur', closeContextMenu)

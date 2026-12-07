@@ -9,10 +9,10 @@ import { registerTypingTriggers } from './commands/typingTriggers'
 import { registerTemplateTab } from './commands/templates'
 import { registerKeybindings } from './commands/keybindings'
 import { interceptCtrlClick, registerNavigation } from './commands/navigation'
-import { initDocuments, openDocument, saveAll, tabClosed } from './documents'
-import { initPreview, isPreview, openPreview } from './ui/previewTab'
+import { openDocument, saveAll } from './documents'
+import { activeFileChanged, initPreview, isPreview, openPreview } from './ui/previewTab'
 import { initProblems } from './ui/problems'
-import { initSidebar } from './ui/sidebar'
+import { initSidebar, markActive } from './ui/sidebar'
 import { initMainMenu } from './ui/mainMenu'
 import { showSettings } from './ui/settingsWindow'
 import { endProgress, reportProgress } from './ui/progress'
@@ -23,9 +23,15 @@ import './symbolStatus'
 
 // Entry point: connects the modules to each other, nothing else.
 
-initDocuments({ onOpened: saveTabs })
 initSidebar({ onOpen: (path, preview) => openDocument(path, undefined, preview), onContextMenu: showExplorerMenu })
-initTabs({ onActivate: (path) => (isPreview(path) ? openPreview() : openDocument(path)), onClose: tabClosed, onReorder: saveTabs })
+initTabs({
+  onActivate: (path) => (isPreview(path) ? openPreview() : openDocument(path)),
+  onChange: saveTabs,
+  onFile: (path) => {
+    markActive(path)
+    activeFileChanged()
+  }
+})
 initProblems((path, offset) => openDocument(path, offset))
 initBuildRun()
 registerKeybindings()

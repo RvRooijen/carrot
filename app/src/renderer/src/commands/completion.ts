@@ -1,5 +1,5 @@
 import { currentPath, flushSync } from '../documents'
-import { editor, monaco, pathOf } from '../editor'
+import { editor, monaco, onEditor, pathOf } from '../editor'
 import { rpc } from '../rpc'
 import type { CompletionEntry } from '../../../shared/protocol'
 import { razorKeywords, takesMethodName } from './razorCompletion'
@@ -39,15 +39,17 @@ type SuggestController = {
   acceptSelectedSuggestion(keepAlternativeSuggestions: boolean, alternativeOverwrite: boolean): void
 }
 
-function suggestController() {
+type Editor = monaco.editor.IStandaloneCodeEditor
+
+function suggestController(editor: Editor) {
   return editor.getContribution('editor.contrib.suggestController') as unknown as SuggestController | null
 }
 
 // The documentation of the selected item is always shown. Monaco hides it until asked for with Ctrl+Space and
 // has no option for that, so it is set through the widget, and the widget can no longer hide it. The close
 // button and the "read more" arrow are gone too (style.css).
-function showDetailsByDefault() {
-  const widget = suggestController()?.widget?.value
+function showDetailsByDefault(editor: Editor) {
+  const widget = suggestController(editor)?.widget?.value
   widget?._setDetailsVisible?.(true)
   if (widget) widget.toggleDetails = () => widget._setDetailsVisible?.(true)
 }
@@ -67,8 +69,8 @@ const triggerCharacters = ['.', ' ', '<', '#', '(', '[', ',', ':', '>', '{']
 // Typing a commit character accepts the selected item and is then typed itself. Monaco's own commit characters
 // would put it inside the parentheses of a method (`Find(;)`), so they are handled here: `(` and what passes a
 // method group get the bare name, `;` and `.` a call.
-function acceptOnCommitCharacters() {
-  const controller = suggestController()
+function acceptOnCommitCharacters(editor: Editor) {
+  const controller = suggestController(editor)
   const typing = editor as unknown as { onWillType(listener: (text: string) => void): monaco.IDisposable }
   typing.onWillType((text) => {
     const item = controller?.widget?.value?.getFocusedItem?.()?.item.completion as Item | undefined
@@ -89,8 +91,8 @@ function acceptOnCommitCharacters() {
 }
 
 export function registerCompletion() {
-  showDetailsByDefault()
-  acceptOnCommitCharacters()
+  onEditor(showDetailsByDefault)
+  onEditor(acceptOnCommitCharacters)
   monaco.languages.registerCompletionItemProvider('csharp', { triggerCharacters, ...provider })
   // The server tells the C# in a Razor file from the markup. Less opens a list there, as a space is mostly just text.
   monaco.languages.registerCompletionItemProvider('razor', { triggerCharacters: ['.', '@'], ...provider })

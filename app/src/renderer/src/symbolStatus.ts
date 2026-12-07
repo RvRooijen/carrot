@@ -1,15 +1,17 @@
 import { currentPath, flushSync } from './documents'
-import { currentOffset, editor } from './editor'
+import { currentOffset, onEditor } from './editor'
 import { rpc } from './rpc'
 import { setStatus } from './ui/status'
 
 // The status bar shows the symbol under the cursor.
 let timer: number | undefined
 
-editor.onDidChangeCursorPosition(() => {
-  window.clearTimeout(timer)
-  timer = window.setTimeout(show, 150)
-})
+onEditor((editor) =>
+  editor.onDidChangeCursorPosition(() => {
+    window.clearTimeout(timer)
+    timer = window.setTimeout(show, 150)
+  })
+)
 
 async function show() {
   const path = currentPath()

@@ -1,3 +1,4 @@
+import { activeWindow, windowOf, windowsInFront } from '../windows'
 import { icons } from './icons'
 
 // A modal window over the app: a title bar to drag it by, with a close button, and the content below it.
@@ -26,7 +27,7 @@ export interface Modal {
 }
 
 export function isModalOpen() {
-  return document.querySelector('.dialog-overlay') !== null
+  return windowsInFront().some((target) => target.document.querySelector('.dialog-overlay') !== null)
 }
 
 export function openModal(options: ModalOptions): Modal {
@@ -57,7 +58,7 @@ export function openModal(options: ModalOptions): Modal {
     options.onCancel()
   })
 
-  document.body.append(overlay)
+  activeWindow().document.body.append(overlay)
   return {
     element: frame,
     body: frame.querySelector<HTMLElement>('.dialog-body')!,
@@ -82,6 +83,9 @@ function enableDragging(frame: HTMLElement, titleBar: HTMLElement) {
     const grabX = e.clientX - x
     const grabY = e.clientY - y
 
+    const { innerWidth, innerHeight } = windowOf(frame)
+    const page = frame.ownerDocument.body
+
     const move = (e: PointerEvent) => {
       // At least 80px of the bar stays on screen horizontally, all of it vertically.
       x = clamp(baseLeft + e.clientX - grabX, 80 - rect.width, innerWidth - 80) - baseLeft
@@ -91,11 +95,11 @@ function enableDragging(frame: HTMLElement, titleBar: HTMLElement) {
     const up = () => {
       titleBar.removeEventListener('pointermove', move)
       titleBar.removeEventListener('pointerup', up)
-      document.body.classList.remove('dragging-window')
+      page.classList.remove('dragging-window')
     }
     titleBar.addEventListener('pointermove', move)
     titleBar.addEventListener('pointerup', up)
-    document.body.classList.add('dragging-window')
+    page.classList.add('dragging-window')
   })
 }
 

@@ -1,5 +1,6 @@
 import { monaco } from '../editor'
 import { rpc } from '../rpc'
+import { activeWindow } from '../windows'
 import { fileIcon } from './icons'
 import type { Usage } from '../../../shared/protocol'
 
@@ -201,7 +202,7 @@ export function showFind(initial: string, onNavigate: (match: Usage) => void) {
     if (e.target === overlay) close()
   }
 
-  document.body.append(overlay)
+  activeWindow().document.body.append(overlay)
   open = overlay
   input.focus()
   input.select()

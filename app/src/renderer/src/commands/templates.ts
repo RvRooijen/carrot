@@ -1,5 +1,5 @@
 import { currentPath, flushSync } from '../documents'
-import { editor, monaco } from '../editor'
+import { monaco, onEditor } from '../editor'
 import { rpc } from '../rpc'
 import { settings } from '../settings'
 import type { TemplateContextKind } from '../../../shared/protocol'
@@ -58,6 +58,10 @@ export function templateItems(context: TemplateContextKind, typeName: string | n
 
 // Tab right after an abbreviation, when no list is open: expand it if it fits here, otherwise a normal Tab.
 export function registerTemplateTab() {
+  onEditor(addTemplateTab)
+}
+
+function addTemplateTab(editor: monaco.editor.IStandaloneCodeEditor) {
   editor.addAction({
     id: 'ide.expandTemplate',
     label: 'Expand live template',

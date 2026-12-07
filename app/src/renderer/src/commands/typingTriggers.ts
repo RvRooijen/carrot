@@ -1,5 +1,5 @@
 import { currentPath, flushSync } from '../documents'
-import { editor, isReadOnly, monaco } from '../editor'
+import { editor, isReadOnly, monaco, onEditor } from '../editor'
 import { rpc } from '../rpc'
 import { record } from './operations'
 
@@ -14,7 +14,13 @@ interface TypingTrigger {
 const triggers: TypingTrigger[] = [{ id: 'doc-comment', matches: (before, after) => before.trim() === '///' && after.trim() === '' }]
 
 export function registerTypingTriggers() {
-  editor.onDidChangeModelContent((e) => {
+  onEditor(watch)
+}
+
+function watch(source: monaco.editor.IStandaloneCodeEditor) {
+  source.onDidChangeModelContent((e) => {
+    // The same file can be in another editor too.
+    if (source !== editor) return
     if (e.isUndoing || e.isRedoing || e.changes.length !== 1 || e.changes[0].text.length !== 1) return
 
     const model = editor.getModel()
@@ -26,11 +32,11 @@ export function registerTypingTriggers() {
     const before = line.slice(0, position.column - 1)
     const after = line.slice(position.column - 1)
     const trigger = triggers.find((t) => t.matches(before, after))
-    if (trigger) expand(model, path, trigger.id)
+    if (trigger) expand(source, model, path, trigger.id)
   })
 }
 
-async function expand(model: monaco.editor.ITextModel, path: string, trigger: string) {
+async function expand(editor: monaco.editor.IStandaloneCodeEditor, model: monaco.editor.ITextModel, path: string, trigger: string) {
   await flushSync()
   const version = model.getVersionId()
   const offset = model.getOffsetAt(editor.getPosition()!)

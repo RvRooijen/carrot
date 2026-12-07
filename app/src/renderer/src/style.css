@@ -179,13 +179,101 @@ main {
   flex-direction: column;
 }
 
-#editor {
+/* The groups of tabs, placed by ui/tabs.ts: in the main window, or all there is in a window of its own. */
+.layout {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tab-group {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+/* Its popups go over the groups beside it. */
+.tab-group.active {
+  z-index: 1;
+}
+
+.tab-group.line-left {
+  border-left: 1px solid var(--border);
+}
+
+.tab-group.line-top {
+  border-top: 1px solid var(--border);
+}
+
+.group-content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.editor-host {
   flex: 1;
   min-height: 0;
 }
 
-#editor-area.page-open #editor {
+.editor-host.collapsed {
   display: none;
+}
+
+.sash {
+  position: absolute;
+  z-index: 5;
+}
+
+.sash.row {
+  width: 5px;
+  margin-left: -2px;
+  cursor: col-resize;
+}
+
+.sash.column {
+  height: 5px;
+  margin-top: -2px;
+  cursor: row-resize;
+}
+
+.sash:hover,
+.sash.dragging {
+  background: var(--accent);
+}
+
+/* Where a tab goes that is being dragged. */
+.drop-hint {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  border: 1px solid var(--accent);
+  pointer-events: none;
+}
+
+.drop-hint.line {
+  background: var(--accent);
+  border: 0;
+}
+
+.drag-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 400;
+  padding: 3px 10px;
+  background: var(--surface-background);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  color: var(--text-bright);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* The button in the corner of a file that goes to its preview (ui/previewTab.ts). */
@@ -298,7 +386,7 @@ body.resizing-y #preview iframe {
   pointer-events: none;
 }
 
-#tabs {
+.tabs {
   display: flex;
   flex-shrink: 0;
   height: 30px;
@@ -327,7 +415,16 @@ body.resizing-y #preview iframe {
 .tab.active {
   background: var(--editor-background);
   color: var(--text-bright);
+  box-shadow: inset 0 -2px 0 var(--border-strong);
+}
+
+/* Only in the group you are in. */
+.tab-group.active .tab.active {
   box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.tab.loose {
+  opacity: 0.4;
 }
 
 .tab .icon,
@@ -1543,7 +1640,7 @@ body.resizing-y * {
 
 /* While a requested action runs (ui/busy.ts): the editor dims, a card at the cursor says what is going on. */
 .monaco-editor-container.busy .view-lines,
-#editor.busy .view-lines {
+.editor-host.busy .view-lines {
   opacity: 0.45;
   transition: opacity 0.2s;
 }

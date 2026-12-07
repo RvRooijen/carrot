@@ -1,7 +1,8 @@
-import { closeActive, openDocument, saveActive, saveAll } from '../documents'
-import { editor, monaco } from '../editor'
+import { openDocument, saveActive, saveAll } from '../documents'
+import { allEditors, editor, monaco, onEditor } from '../editor'
 import { rpc } from '../rpc'
 import { onSettingsChanged, settings } from '../settings'
+import { onWindow } from '../windows'
 import { toggle } from '../ui/bottomPanel'
 import { isModalOpen } from '../ui/modal'
 import { togglePreview } from '../ui/previewTab'
@@ -10,6 +11,7 @@ import { showSearch } from '../ui/searchPopup'
 import { showFind } from '../ui/findPopup'
 import { showSettings } from '../ui/settingsWindow'
 import { setStatus } from '../ui/status'
+import { closeActiveTab } from '../ui/tabs'
 import { build, run, stop } from './buildRun'
 import { extractMethod, rename, safeDelete, showGenerate, showSymbolActions } from './codeActions'
 import { back, forward } from './history'
@@ -40,7 +42,7 @@ export const commands: Command[] = [
       setStatus('Saved all files')
     }
   },
-  { id: 'ide.closeTab', label: 'Close tab', scope: 'global', keys: ['Ctrl+F4'], run: closeActive },
+  { id: 'ide.closeTab', label: 'Close tab', scope: 'global', keys: ['Ctrl+F4'], run: closeActiveTab },
   { id: 'ide.actions', label: 'Symbol actions', scope: 'editor', keys: ['Alt+Enter'], run: showSymbolActions },
   { id: 'ide.generate', label: 'Generate', scope: 'editor', keys: ['Alt+Insert'], run: showGenerate },
   { id: 'ide.undo', label: 'Undo', scope: 'editor', keys: ['Ctrl+Z'], run: undo },
@@ -85,43 +87,45 @@ function keysOf(command: Command) {
 }
 
 let editorActions: monaco.IDisposable[] = []
+let editorBindings: monaco.editor.IActionDescriptor[] = []
 let globalBindings: { strokes: Stroke[]; run: () => void }[] = []
 
 export function registerKeybindings() {
   apply()
   onSettingsChanged(apply)
+  onEditor((created) => {
+    if (!bound.has(created)) bind(created)
+  })
 
   // Captured on window so these also work when the editor does not have focus.
   let pending: { strokes: Stroke[]; timer: number } | null = null
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (isModalOpen() || isModifier(e.code)) return
-      const stroke = strokeOf(e)
-      const startsWith = (typed: Stroke[]) =>
-        globalBindings.filter((b) => typed.every((s, i) => b.strokes[i] && sameStroke(s, b.strokes[i])))
-      let typed = pending ? [...pending.strokes, stroke] : [stroke]
-      let matching = startsWith(typed)
-      if (pending) {
-        window.clearTimeout(pending.timer)
-        pending = null
-        // Not the second key of a chord: a key on its own.
-        if (matching.length === 0) matching = startsWith((typed = [stroke]))
-      }
-      if (matching.length === 0) return
-      e.preventDefault()
-      e.stopPropagation()
-      const complete = matching.find((b) => b.strokes.length === typed.length)
-      if (complete) complete.run()
-      else pending = { strokes: typed, timer: window.setTimeout(() => (pending = null), 1500) }
-    },
-    true
-  )
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (isModalOpen() || isModifier(e.code)) return
+    const stroke = strokeOf(e)
+    const startsWith = (typed: Stroke[]) =>
+      globalBindings.filter((b) => typed.every((s, i) => b.strokes[i] && sameStroke(s, b.strokes[i])))
+    let typed = pending ? [...pending.strokes, stroke] : [stroke]
+    let matching = startsWith(typed)
+    if (pending) {
+      window.clearTimeout(pending.timer)
+      pending = null
+      // Not the second key of a chord: a key on its own.
+      if (matching.length === 0) matching = startsWith((typed = [stroke]))
+    }
+    if (matching.length === 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const complete = matching.find((b) => b.strokes.length === typed.length)
+    if (complete) complete.run()
+    else pending = { strokes: typed, timer: window.setTimeout(() => (pending = null), 1500) }
+  }
+  onWindow((target) => target.addEventListener('keydown', onKeyDown, true))
 }
 
 function apply() {
   for (const action of editorActions) action.dispose()
   editorActions = []
+  editorBindings = []
   globalBindings = []
 
   for (const command of commands) {
@@ -130,11 +134,19 @@ function apply() {
       .filter((strokes): strokes is Stroke[] => strokes !== null)
     if (command.scope === 'editor') {
       const keybindings = parsed.map(monacoKeybinding).filter((k): k is number => k !== null)
-      editorActions.push(editor.addAction({ id: command.id, label: command.label, keybindings, run: command.run }))
+      editorBindings.push({ id: command.id, label: command.label, keybindings, run: command.run })
     } else {
       for (const strokes of parsed) globalBindings.push({ strokes, run: command.run })
     }
   }
+  allEditors().forEach(bind)
+}
+
+const bound = new WeakSet<monaco.editor.IStandaloneCodeEditor>()
+
+function bind(target: monaco.editor.IStandaloneCodeEditor) {
+  bound.add(target)
+  for (const binding of editorBindings) editorActions.push(target.addAction(binding))
 }
 
 // What to search for to start with: the selection if it is on one line, else the word at the cursor.

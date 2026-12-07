@@ -1,5 +1,6 @@
 import { openDocument } from '../documents'
-import { editor, pathOf } from '../editor'
+import { editor, onEditor, pathOf } from '../editor'
+import { onWindow } from '../windows'
 
 // Back and forward through where you have been (Ctrl+- and Ctrl+Shift+-, like Visual Studio and Rider).
 // A place is remembered when you switch files or the cursor jumps more than a few lines; moving around
@@ -19,21 +20,25 @@ let index = -1
 let moving = false
 
 export function initHistory() {
-  editor.onDidChangeCursorPosition(() => {
-    if (!moving) remember()
-  })
+  onEditor((source) =>
+    source.onDidChangeCursorPosition(() => {
+      if (!moving && source === editor) remember()
+    })
+  )
 
   // The mouse's own back and forward buttons do the same. They come in as pointer events (Monaco swallows the
   // mouse events that would follow) and on Windows also as an app command; whichever comes first counts.
-  window.addEventListener(
-    'pointerup',
-    (e) => {
-      if (e.button === 3 || e.button === 4) {
-        e.preventDefault()
-        sideButton(e.button === 3 ? 'back' : 'forward')
-      }
-    },
-    true
+  onWindow((target) =>
+    target.addEventListener(
+      'pointerup',
+      (e) => {
+        if (e.button === 3 || e.button === 4) {
+          e.preventDefault()
+          sideButton(e.button === 3 ? 'back' : 'forward')
+        }
+      },
+      true
+    )
   )
   window.ide.onNavigate(sideButton)
 }

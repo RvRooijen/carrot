@@ -1,6 +1,6 @@
 import { currentPath, flushSync, openDocument } from '../documents'
 import type { DefinitionTarget } from '../../../shared/protocol'
-import { currentOffset, cursorScreenPosition, editor, getOrCreateModel, markReadOnly, monaco, pathOf } from '../editor'
+import { currentOffset, cursorScreenPosition, editor, getOrCreateModel, markReadOnly, monaco, onEditor, pathOf } from '../editor'
 import { showActionPopup } from '../ui/actionPopup'
 import { rpc } from '../rpc'
 import { whileRequested } from '../ui/busy'
@@ -74,6 +74,10 @@ export async function goToDefinition() {
 
 // Ctrl+click goes through goToDefinition too: the click is taken before Monaco's own handling sees it.
 export function interceptCtrlClick() {
+  onEditor(intercept)
+}
+
+function intercept(editor: monaco.editor.IStandaloneCodeEditor) {
   const container = editor.getContainerDomNode()
   const take = (e: PointerEvent | MouseEvent) => {
     if (e.button !== 0 || !e.ctrlKey || e.shiftKey || e.altKey) return false

@@ -1,11 +1,14 @@
-import { editor, monaco } from '../editor'
+import { editor as activeEditor, monaco, onEditor } from '../editor'
 
 // Renaming in place right after the IDE wrote names in several spots, like a live template: each group (the
 // method Extract method made and its call, then each of its parameters and their uses) is outlined; typing in
 // one spot of a group changes the whole group through Monaco's linked editing. Tab goes to the next group,
 // Shift+Tab back; after the last one, or with Enter or Esc, or by moving the cursor away, it is done.
 
+type Editor = monaco.editor.IStandaloneCodeEditor
+
 interface Session {
+  editor: Editor
   model: monaco.editor.ITextModel
   groups: monaco.editor.IEditorDecorationsCollection[]
   current: number
@@ -13,12 +16,13 @@ interface Session {
 
 let session: Session | null = null
 let registered = false
-let active: monaco.editor.IContextKey<boolean>
+const active = new WeakMap<Editor, monaco.editor.IContextKey<boolean>>()
 
 // Each group is a list of offsets of the same name in the model.
 export function startLinkedRename(model: monaco.editor.ITextModel, groups: number[][]) {
   register()
   end()
+  const editor = activeEditor
 
   const collections = groups
     .filter((offsets) => offsets.length > 0)
@@ -34,8 +38,8 @@ export function startLinkedRename(model: monaco.editor.ITextModel, groups: numbe
     )
   if (collections.length === 0) return
 
-  session = { model, groups: collections, current: 0 }
-  active.set(true)
+  session = { editor, model, groups: collections, current: 0 }
+  active.get(editor)?.set(true)
   select(0)
 }
 
@@ -43,6 +47,7 @@ function select(index: number) {
   if (!session) return
   const range = session.groups[index].getRanges()[0]
   if (!range) return end()
+  const { editor } = session
   session.current = index
   editor.setSelection(range)
   editor.revealRangeInCenterIfOutsideViewport(range)
@@ -57,9 +62,11 @@ function move(step: 1 | -1) {
 }
 
 function end() {
-  for (const group of session?.groups ?? []) group.clear()
+  if (!session) return
+  const { editor, groups } = session
   session = null
-  active?.set(false)
+  for (const group of groups) group.clear()
+  active.get(editor)?.set(false)
 }
 
 function groupAt(model: monaco.editor.ITextModel, position: monaco.Position) {
@@ -71,13 +78,17 @@ function register() {
   if (registered) return
   registered = true
 
-  active = editor.createContextKey('ideLinkedRename', false)
+  onEditor(addKeys)
   monaco.languages.registerLinkedEditingRangeProvider('csharp', {
     provideLinkedEditingRanges(model, position) {
       const ranges = groupAt(model, position)
       return ranges ? { ranges, wordPattern: /[A-Za-z_][A-Za-z0-9_]*/ } : null
     }
   })
+}
+
+function addKeys(editor: Editor) {
+  active.set(editor, editor.createContextKey('ideLinkedRename', false))
 
   // With the completion list open, Enter, Tab and Esc are the list's: accepting a suggested name keeps going.
   const when = 'ideLinkedRename && !suggestWidgetVisible'
@@ -87,7 +98,9 @@ function register() {
   editor.addCommand(monaco.KeyCode.Escape, end, when)
   editor.onDidChangeCursorPosition((e) => {
     const model = editor.getModel()
-    if (session && (!model || !groupAt(model, e.position))) end()
+    if (session?.editor === editor && (!model || !groupAt(model, e.position))) end()
   })
-  editor.onDidChangeModel(end)
+  editor.onDidChangeModel(() => {
+    if (session?.editor === editor) end()
+  })
 }

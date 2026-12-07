@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electron'
 import { dirname } from 'node:path'
 import { build, run, runProfile, stop, stopAll, tryRunProfile } from './processes'
 import { readProfiles, writeProfiles } from './runProfiles'
@@ -17,7 +17,9 @@ function createWindow() {
     backgroundColor: '#1e1e1e',
     autoHideMenuBar: true,
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js')
+      preload: join(__dirname, '../preload/index.js'),
+      // Its script also runs the windows that tabs were pulled into, which go on when this one is minimized.
+      backgroundThrottling: false
     }
   }))
 
@@ -25,17 +27,54 @@ function createWindow() {
 
   confirmCloseWithUnsavedFiles(window)
 
-  // The mouse's side buttons arrive as app commands on Windows and Linux, not as clicks in the page.
-  window.on('app-command', (_event, command) => {
-    if (command === 'browser-backward') window.webContents.send('navigate', 'back')
-    if (command === 'browser-forward') window.webContents.send('navigate', 'forward')
-  })
+  allowTabWindows(window)
+  forwardSideButtons(window, window)
+
+  // Without this an error in the window is only in its devtools.
+  if (process.env.ELECTRON_RENDERER_URL) {
+    window.webContents.on('console-message', ({ level, message, sourceId, lineNumber }) => {
+      if (level === 'error') console.error(`[window] ${message.split('\n')[0]} (${sourceId.split('/').pop()}:${lineNumber})`)
+    })
+  }
 
   if (process.env.ELECTRON_RENDERER_URL) {
     window.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
     window.loadFile(join(__dirname, '../renderer/index.html'))
   }
+}
+
+// The mouse's side buttons arrive as app commands on Windows and Linux, not as clicks in the page.
+function forwardSideButtons(from: BrowserWindow, main: BrowserWindow) {
+  from.on('app-command', (_event, command) => {
+    if (command === 'browser-backward') main.webContents.send('navigate', 'back')
+    if (command === 'browser-forward') main.webContents.send('navigate', 'forward')
+  })
+}
+
+// The renderer opens a window for tabs that are pulled out of the main one (windows.ts). Nothing else opens windows.
+function allowTabWindows(main: BrowserWindow) {
+  const children = new Set<BrowserWindow>()
+
+  main.webContents.setWindowOpenHandler(({ url }) =>
+    url === 'about:blank'
+      ? { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, useContentSize: true, minWidth: 300, minHeight: 200, backgroundColor: '#1e1e1e' } }
+      : { action: 'deny' }
+  )
+  main.webContents.on('did-create-window', (child) => {
+    children.add(child)
+    child.on('closed', () => children.delete(child))
+    forwardSideButtons(child, main)
+
+    // The monitor it was on last time can be gone.
+    const bounds = child.getBounds()
+    const { workArea } = screen.getDisplayMatching(bounds)
+    const isVisible = bounds.x < workArea.x + workArea.width - 50 && bounds.x + bounds.width > workArea.x + 50 && bounds.y >= workArea.y - 10 && bounds.y < workArea.y + workArea.height - 50
+    if (!isVisible) child.setPosition(workArea.x + 60, workArea.y + 60)
+  })
+  main.on('closed', () => {
+    for (const child of children) child.destroy()
+  })
 }
 
 // Closing with files that have unsaved changes asks first: save them, close without saving, or stay.

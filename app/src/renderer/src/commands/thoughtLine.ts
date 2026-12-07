@@ -1,4 +1,4 @@
-import { editor, monaco } from '../editor'
+import { allEditors, editor as activeEditor, monaco, onEditor } from '../editor'
 import { rpc } from '../rpc'
 import { watchProgress } from '../ui/progress'
 
@@ -7,7 +7,11 @@ import { watchProgress } from '../ui/progress'
 // color, while you keep working. It is not text in the file. Esc in the editor cancels it. A view zone belongs
 // to the editor, not the file, so it is put back when you come back to that file.
 
-let running: monaco.editor.IContextKey<boolean> | null = null
+type Editor = monaco.editor.IStandaloneCodeEditor
+
+let isRunning = false
+let registered = false
+const running = new Map<Editor, monaco.editor.IContextKey<boolean>>()
 let cancelCurrent: () => void = () => rpc('cancelIntegration', {})
 
 // progress: the id of the server's progress for this work; cancel: what Esc does.
@@ -33,13 +37,20 @@ export async function withThoughtLine<T>(
 
   // Tracks the line as you type above it.
   const anchor = model?.deltaDecorations([], [{ range: new monaco.Range(lineNumber, 1, lineNumber, 1), options: {} }])[0]
-  let zoneId: string | null = null
+  let zone: { editor: Editor; id: string } | null = null
 
+  const clear = () => {
+    const { editor, id } = zone ?? {}
+    zone = null
+    if (editor && id && allEditors().includes(editor)) editor.changeViewZones((zones) => zones.removeZone(id))
+  }
+
+  // In one editor that has the file, the one you are in if possible.
   const place = () => {
+    clear()
+    const editor = [activeEditor, ...allEditors()].find((candidate) => candidate.getModel() === model)
+    if (!model || !editor || !anchor) return
     editor.changeViewZones((zones) => {
-      if (zoneId) zones.removeZone(zoneId)
-      zoneId = null
-      if (!model || editor.getModel() !== model || !anchor) return
       const declaration = model.getDecorationRange(anchor)?.startLineNumber ?? lineNumber
       const brace = openingBrace(model, declaration)
       const body = Math.min(brace + 1, model.getLineCount())
@@ -52,14 +63,15 @@ export async function withThoughtLine<T>(
       node.style.fontFamily = font.fontFamily
       node.style.fontSize = `${font.fontSize}px`
       node.style.lineHeight = `${font.lineHeight}px`
-      zoneId = zones.addZone({ afterLineNumber: brace, heightInLines: 1, domNode: node })
+      zone = { editor, id: zones.addZone({ afterLineNumber: brace, heightInLines: 1, domNode: node }) }
     })
   }
 
   text.textContent = `✦ ${start}`
   place()
-  const onModel = editor.onDidChangeModel(place)
-  running!.set(true)
+  const onModel: monaco.IDisposable[] = []
+  onModel.push(onEditor((editor) => onModel.push(editor.onDidChangeModel(place))))
+  setRunning(true)
   const unwatch = watchProgress(options.progress ?? 'integration', (label) => {
     if (label) text.textContent = `✦ ${label}`
   })
@@ -67,9 +79,9 @@ export async function withThoughtLine<T>(
     return await work()
   } finally {
     unwatch()
-    onModel.dispose()
-    running!.set(false)
-    editor.changeViewZones((zones) => zoneId && zones.removeZone(zoneId))
+    for (const listener of onModel) listener.dispose()
+    setRunning(false)
+    clear()
     if (model && !model.isDisposed() && anchor) model.deltaDecorations([anchor], [])
   }
 }
@@ -84,9 +96,20 @@ function openingBrace(model: monaco.editor.ITextModel, from: number) {
   return from
 }
 
+function setRunning(value: boolean) {
+  isRunning = value
+  for (const key of running.values()) key.set(value)
+}
+
 function register() {
-  if (running) return
-  running = editor.createContextKey('ideClaudeWorking', false)
+  if (registered) return
+  registered = true
+  onEditor(addEscape)
+}
+
+function addEscape(editor: Editor) {
+  running.set(editor, editor.createContextKey('ideClaudeWorking', isRunning))
+  editor.onDidDispose(() => running.delete(editor))
   editor.addCommand(
     monaco.KeyCode.Escape,
     () => cancelCurrent(),

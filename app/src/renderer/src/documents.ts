@@ -1,22 +1,15 @@
-import { editor, getOrCreateModel, isReadOnly, monaco } from './editor'
+import { allEditors, editor, getOrCreateModel, isReadOnly, monaco, onEditor, pathOf } from './editor'
 import { rpc } from './rpc'
 import { refreshColors } from './commands/semanticColors'
 import { refreshFile, scheduleSolutionRefresh } from './ui/problems'
-import { markActive } from './ui/sidebar'
-import { activeTab, addTab, closeAllTabs, closeTab, dirtyPaths, isOpen, isPageActive, markSaved, showPage, showTab } from './ui/tabs'
+import { activeFile, addTab, closeAllTabs, closeTab, dirtyPaths, forgetSaved, isOpen, markSaved, showPage, showTab } from './ui/tabs'
 import { setStatus } from './ui/status'
 
 // The open files: which one is active, and keeping the server's copy of the text in sync with the editor.
 
-let activePath: string | null = null
-let onOpened: () => void = () => {}
-
-export function initDocuments(handlers: { onOpened: () => void }) {
-  onOpened = handlers.onOpened
-}
-
+// The file you are in; null while a page is in front of it.
 export function currentPath() {
-  return activePath
+  return activeFile()
 }
 
 // Where to put the cursor: an offset from Roslyn, or a line and column from compiler output (both 1-based).
@@ -24,20 +17,17 @@ export type Location = number | { line: number; column: number }
 
 // preview: see showTab.
 export async function openDocument(path: string, at?: Location, preview?: boolean) {
-  const existing = monaco.editor.getModel(monaco.Uri.file(path))
-  const model = existing ?? getOrCreateModel(path, await rpc('getDocumentText', { path }))
+  const isLoaded = monaco.editor.getModel(monaco.Uri.file(path)) !== null
+  const model = await loadDocument(path)
   if (editor.getModel() !== model) await flushSync()
 
   // A file opened for the first time gets its colors before it shows, as long as that takes only a moment;
   // one that was open before still has them.
   const colored = refreshColors(path)
-  if (!existing) await Promise.race([colored, new Promise((resolve) => setTimeout(resolve, 150))])
+  if (!isLoaded) await Promise.race([colored, new Promise((resolve) => setTimeout(resolve, 150))])
 
   showTab(path, model, preview)
-  activePath = path
-  markActive(path)
   refreshFile(path)
-  onOpened()
 
   if (at !== undefined) {
     const position = typeof at === 'number' ? model.getPositionAt(at) : new monaco.Position(at.line, at.column)
@@ -47,50 +37,46 @@ export async function openDocument(path: string, at?: Location, preview?: boolea
   editor.focus()
 }
 
-// A tab that is not a file. No file is active while it shows.
+export async function loadDocument(path: string) {
+  return monaco.editor.getModel(monaco.Uri.file(path)) ?? getOrCreateModel(path, await rpc('getDocumentText', { path }))
+}
+
+// What a file that shows without being opened by the person still needs, like after a restart.
+export function refreshDocument(path: string) {
+  refreshColors(path)
+  refreshFile(path)
+}
+
+// A tab that is not a file.
 export async function openPage(id: string) {
   await flushSync()
   showPage(id)
-  activePath = null
-  onOpened()
 }
 
 // For another workspace: the tabs close and the models of the old one go, so nothing of it is left.
 export function closeAll() {
   window.clearTimeout(syncTimer)
-  syncPending = false
+  pending = null
   closeAllTabs()
   for (const model of monaco.editor.getModels()) model.dispose()
-  activePath = null
 }
 
 // Opens a file as a tab without leaving the one you are in.
 export async function openInBackground(path: string) {
-  const model = monaco.editor.getModel(monaco.Uri.file(path)) ?? getOrCreateModel(path, await rpc('getDocumentText', { path }))
-  addTab(path, model)
-  onOpened()
-}
-
-export function tabClosed(path: string) {
-  activePath = isPageActive() ? null : activeTab()
-  onOpened()
-}
-
-export function closeActive() {
-  const tab = activeTab()
-  if (tab) closeTab(tab)
+  addTab(path, await loadDocument(path))
 }
 
 export async function saveActive() {
-  if (!activePath || isReadOnly(activePath)) return
+  const path = currentPath()
+  if (!path || isReadOnly(path)) return
   await flushSync()
-  await rpc('saveDocument', { path: activePath })
-  markSaved(activePath)
-  setStatus(`Saved ${activePath}`)
+  await rpc('saveDocument', { path })
+  markSaved(path)
+  setStatus(`Saved ${path}`)
 }
 
 export async function save(path: string) {
-  if (path === activePath) await flushSync()
+  await flushSync()
   // A file without a tab (its model kept from earlier) has no saved state to compare with: just write it.
   if (!isOpen(path)) {
     await rpc('saveDocument', { path })
@@ -106,9 +92,10 @@ export function forget(path: string) {
   if (isOpen(path)) closeTab(path)
   const model = monaco.editor.getModel(monaco.Uri.file(path))
   if (model) {
-    if (editor.getModel() === model) editor.setModel(null)
+    for (const each of allEditors()) if (each.getModel() === model) each.setModel(null)
     model.dispose()
   }
+  forgetSaved(path)
 }
 
 // Builds read from disk, so everything changed in the editor is written first.
@@ -122,21 +109,28 @@ export async function saveAll() {
 
 // Every send goes through flushSync, so the diagnostics always follow the text the server has.
 let syncTimer: number | undefined
-let syncPending = false
+let pending: { path: string; model: monaco.editor.ITextModel } | null = null
 
-editor.onDidChangeModelContent(() => {
-  syncPending = true
-  window.clearTimeout(syncTimer)
-  syncTimer = window.setTimeout(flushSync, 200)
-})
+onEditor((source) =>
+  source.onDidChangeModelContent(() => {
+    const model = source.getModel()
+    const path = model && pathOf(model.uri)
+    // A file that is in two editors changes in both; only the one you type in counts.
+    if (source !== editor || !path) return
+
+    if (pending && pending.model !== model) flushSync()
+    pending = { path, model }
+    window.clearTimeout(syncTimer)
+    syncTimer = window.setTimeout(flushSync, 200)
+  })
+)
 
 export async function flushSync() {
   window.clearTimeout(syncTimer)
-  const path = activePath
-  const model = editor.getModel()
-  if (!syncPending || !path || !model) return
+  if (!pending || pending.model.isDisposed()) return
 
-  syncPending = false
+  const { path, model } = pending
+  pending = null
   await rpc('updateDocument', { path, text: model.getValue() })
   refreshFile(path)
   refreshColors(path)

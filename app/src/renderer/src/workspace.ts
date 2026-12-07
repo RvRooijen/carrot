@@ -1,11 +1,11 @@
 import { setWorkspace } from './commands/buildRun'
-import { closeAll, openDocument, saveAll } from './documents'
+import { closeAll, loadDocument, refreshDocument, saveAll } from './documents'
 import { rpc } from './rpc'
 import { scheduleSolutionRefresh } from './ui/problems'
-import { isPreview, openPreview } from './ui/previewTab'
+import { previewPage } from './ui/previewTab'
 import { renderSidebar } from './ui/sidebar'
 import { setStatus } from './ui/status'
-import { activeTab, dirtyPaths, lastActiveFile, openPaths } from './ui/tabs'
+import { dirtyPaths, restoreTabsState, saveTabsState, type SavedTabs } from './ui/tabs'
 
 let workspaceFolder: string | null = null
 
@@ -46,28 +46,27 @@ async function openWorkspace(folder: string) {
   }
 }
 
-// Open tabs per workspace, restored when it is opened again.
+// The tabs and windows per workspace, restored when it is opened again.
 export function saveTabs() {
-  if (workspaceFolder) localStorage.setItem(`tabs:${workspaceFolder}`, JSON.stringify({ open: openPaths(), active: activeTab(), file: lastActiveFile() }))
+  if (workspaceFolder) localStorage.setItem(`tabs:${workspaceFolder}`, JSON.stringify(saveTabsState()))
 }
 
 async function restoreTabs(folder: string) {
-  const saved = JSON.parse(localStorage.getItem(`tabs:${folder}`) ?? 'null') as {
-    open: string[]
-    active: string | null
-    // The file in the editor, when the active tab is not a file.
-    file?: string | null
-  } | null
+  const saved = JSON.parse(localStorage.getItem(`tabs:${folder}`) ?? 'null') as SavedTabs | { open: string[]; active: string | null } | null
   if (!saved) return
 
-  for (const path of saved.open) {
+  // From before there were groups.
+  const state: SavedTabs =
+    'open' in saved ? { windows: [{ layout: 1 }], groups: { 1: { tabs: saved.open, active: saved.active } }, current: 1, currentFile: 1 } : saved
+  const load = async (path: string) => {
     try {
-      await openDocument(path)
+      const model = await loadDocument(path)
+      refreshDocument(path)
+      return model
     } catch {
       // Gone since last time.
+      return null
     }
   }
-  const file = saved.file ?? saved.active
-  if (file && openPaths().includes(file)) await openDocument(file)
-  if (saved.active && isPreview(saved.active)) await openPreview()
+  await restoreTabsState(state, load, previewPage)
 }

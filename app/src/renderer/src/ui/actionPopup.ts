@@ -1,3 +1,4 @@
+import { activeWindow, windowOf } from '../windows'
 import type { ActionInfo, ChangeProposal } from '../../../shared/protocol'
 
 let current: HTMLElement | null = null
@@ -84,7 +85,7 @@ export function showActionPopup(
         renderPreview(side, proposal)
         side.hidden = false
         side.classList.remove('left')
-        if (side.getBoundingClientRect().right > window.innerWidth) side.classList.add('left')
+        if (side.getBoundingClientRect().right > windowOf(side).innerWidth) side.classList.add('left')
       }, 120)
     }
 
@@ -118,7 +119,7 @@ export function showActionPopup(
     popup.addEventListener('focusout', onBlur)
 
     select(0)
-    document.body.append(popup)
+    activeWindow().document.body.append(popup)
     current = popup
     popup.focus()
   })

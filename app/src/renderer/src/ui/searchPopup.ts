@@ -1,3 +1,4 @@
+import { activeWindow } from '../windows'
 import type { SearchResult } from '../../../shared/protocol'
 
 export interface SearchOptions {
@@ -113,7 +114,7 @@ export function showSearch(options: SearchOptions) {
     if (e.target === overlay) close()
   }
 
-  document.body.append(overlay)
+  activeWindow().document.body.append(overlay)
   open = overlay
   input.focus()
 }

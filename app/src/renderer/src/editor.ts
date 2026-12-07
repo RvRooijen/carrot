@@ -81,7 +81,45 @@ export const editorDefaults: monaco.editor.IStandaloneEditorConstructionOptions 
   ...userOptions()
 }
 
-export const editor = monaco.editor.create(document.getElementById('editor')!, editorDefaults)
+// The editor the person is in, or was in last: every group of tabs has its own. What is set up on an editor goes through
+// onEditor, as more can come.
+export let editor: monaco.editor.IStandaloneCodeEditor
+
+const editors = new Set<monaco.editor.IStandaloneCodeEditor>()
+const listeners = new Set<(created: monaco.editor.IStandaloneCodeEditor) => void>()
+
+export function allEditors() {
+  return [...editors]
+}
+
+// For every editor with files, also ones that are made later. Dispose to stop hearing about new ones.
+export function onEditor(listener: (created: monaco.editor.IStandaloneCodeEditor) => void): monaco.IDisposable {
+  listeners.add(listener)
+  for (const existing of editors) listener(existing)
+  return { dispose: () => listeners.delete(listener) }
+}
+
+export function createEditor(container: HTMLElement) {
+  const created = monaco.editor.create(container, { ...editorDefaults, ...userOptions() })
+  editors.add(created)
+  editor ??= created
+  created.onDidChangeModel(({ newModelUrl }) => {
+    const path = newModelUrl && pathOf(newModelUrl)
+    created.updateOptions({ readOnly: path ? readOnlyPaths.has(path) : false })
+  })
+  for (const listener of listeners) listener(created)
+  return created
+}
+
+export function activateEditor(target: monaco.editor.IStandaloneCodeEditor) {
+  editor = target
+}
+
+export function disposeEditor(target: monaco.editor.IStandaloneCodeEditor) {
+  editors.delete(target)
+  target.setModel(null)
+  target.dispose()
+}
 
 function applyIndentation(model: monaco.editor.ITextModel) {
   const { tabSize, insertSpaces, detectIndentation } = settings().editor
@@ -94,11 +132,6 @@ onSettingsChanged(() => {
   monaco.editor.setTheme('ide-dark')
   for (const e of monaco.editor.getEditors()) e.updateOptions(userOptions())
   for (const model of monaco.editor.getModels()) applyIndentation(model)
-})
-
-editor.onDidChangeModel(({ newModelUrl }) => {
-  const path = newModelUrl && pathOf(newModelUrl)
-  editor.updateOptions({ readOnly: path ? readOnlyPaths.has(path) : false })
 })
 
 // The path as the server knows it, per model: Uri.fsPath would lowercase the drive letter.
