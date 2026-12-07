@@ -212,6 +212,20 @@ export interface CompletionDetails {
   additionalEdits: TextEdit[]
 }
 
+export interface Stylesheet {
+  path: string
+  text: string
+}
+
+// An element with classes as it is used in the project; path and offset are where that is first.
+export interface ElementUsage {
+  tag: string
+  classes: string
+  count: number
+  path: string
+  offset: number
+}
+
 // Parameters are [start, end) within the label.
 export interface SignatureEntry {
   label: string
@@ -288,6 +302,10 @@ export interface ServerApi {
   // triggerCharacter: what was typed to ask for completion, null when asked for explicitly.
   getCompletions(req: { path: string; offset: number; triggerCharacter: string | null }): CompletionList
   getCompletionDetails(req: { listId: number; index: number }): CompletionDetails
+  // The stylesheets that apply to a markup file, in the order they are linked.
+  getStylesheets(req: { path: string }): Stylesheet[]
+  // Most used first.
+  getMarkupElements(req: { path: string }): ElementUsage[]
   getTemplateContext(req: { path: string; offset: number }): { context: TemplateContextKind; typeName: string | null }
   // null outside a call.
   getSignatureHelp(req: { path: string; offset: number }): SignatureHelpResult | null

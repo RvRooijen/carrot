@@ -156,6 +156,9 @@ public record CompletionEntry(string Label, string? LabelSuffix, string? Descrip
 public record CompletionDetailsRequest(int ListId, int Index);
 // The full text change of the item, with what else it changes (a using directive) as AdditionalEdits.
 public record CompletionDetails(string? Documentation, string? InsertText, IReadOnlyList<TextEdit> AdditionalEdits);
+public record Stylesheet(string Path, string Text);
+// Path and Offset are where the tag is used first, as an example of what goes in it.
+public record ElementUsage(string Tag, string Classes, int Count, string Path, int Offset);
 
 // The overloads of the call the cursor is in, with which one and which parameter it is at; null outside a call.
 public record SignatureHelpResult(IReadOnlyList<SignatureEntry> Signatures, int ActiveSignature, int ActiveParameter);

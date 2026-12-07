@@ -1489,6 +1489,12 @@ body.resizing-y * {
   display: none !important;
 }
 
+/* The preview of a CSS class (commands/cssClasses.ts). */
+.monaco-editor .suggest-details img {
+  display: block;
+  border-radius: 4px;
+}
+
 .dialog.change-preview {
   width: 820px;
   max-height: 88vh;

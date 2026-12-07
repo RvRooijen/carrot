@@ -144,6 +144,8 @@ const xmlExtensions = ['.csproj', '.props', '.targets', '.slnx', '.config', '.re
 function languageFor(path: string) {
   const lower = path.toLowerCase()
   if (xmlExtensions.some((e) => lower.endsWith(e))) return 'xml'
+  // Monaco only knows .cshtml as Razor.
+  if (lower.endsWith('.razor')) return 'razor'
 
   const extension = lower.slice(lower.lastIndexOf('.'))
   return monaco.languages.getLanguages().find((l) => l.extensions?.includes(extension))?.id ?? 'plaintext'

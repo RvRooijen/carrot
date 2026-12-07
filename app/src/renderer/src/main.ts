@@ -1,6 +1,8 @@
 import { initBuildRun } from './commands/buildRun'
 import { showExplorerMenu } from './commands/explorerMenu'
 import { registerCompletion, registerSignatureHelp } from './commands/completion'
+import { registerCssClasses } from './commands/cssClasses'
+import { registerHtmlElements } from './commands/htmlElements'
 import { initHistory } from './commands/history'
 import { registerHover } from './commands/hover'
 import { registerTypingTriggers } from './commands/typingTriggers'
@@ -29,6 +31,8 @@ registerKeybindings()
 initHistory()
 registerHover()
 registerCompletion()
+registerCssClasses()
+registerHtmlElements()
 registerSignatureHelp()
 registerTypingTriggers()
 registerTemplateTab()

@@ -1,5 +1,6 @@
 using Ide.Server.Common;
 using Ide.Server.Completion;
+using Ide.Server.Styles;
 using Ide.Server.Templates;
 using Ide.Server.Workspace;
 
@@ -9,6 +10,7 @@ public sealed class CompletionEndpoints(WorkspaceState workspace, Completions co
 {
     // Every keystroke can ask again; only the newest list is still wanted.
     readonly LatestOnly requests = new();
+    readonly LatestOnly elementRequests = new();
 
     public async Task<CompletionList> GetCompletions(CompletionRequest request)
     {
@@ -37,4 +39,18 @@ public sealed class CompletionEndpoints(WorkspaceState workspace, Completions co
 
     public Task<CompletionDetails> GetCompletionDetails(CompletionDetailsRequest request) =>
         completions.DetailsAsync(request.ListId, request.Index, CancellationToken.None);
+
+    public Task<IReadOnlyList<Stylesheet>> GetStylesheets(DocumentRequest request) => Stylesheets.ForAsync(workspace, request.Path);
+
+    public async Task<IReadOnlyList<ElementUsage>> GetMarkupElements(DocumentRequest request)
+    {
+        try
+        {
+            return await MarkupElements.ForAsync(workspace, request.Path, elementRequests.Next());
+        }
+        catch (OperationCanceledException)
+        {
+            return [];
+        }
+    }
 }

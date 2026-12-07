@@ -22,6 +22,7 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 - `Triggers/` dingen die je typt en die Roslyn uitbreidt, zoals `///`. Elke trigger is een `ITypingTrigger` in DI; de app herkent het typen in `commands/typingTriggers.ts`.
 - `Implementation/` een method body laten schrijven door Claude.
 - `Claude/` `claude -p` aanroepen.
+- `Styles/` welke stylesheets bij een markup file horen, en welke elementen met classes het project gebruikt.
 - `Search/`, `Problems/` Ctrl+T en de diagnostics.
 - `RunProfiles/` Claude laten uitzoeken hoe projecten lokaal gestart worden.
 - `Roslyn/` losse helpers: contracts van types, formatting.
@@ -29,6 +30,8 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 ### App
 
 `app/src/renderer/src/main.ts` koppelt de modules aan elkaar. `documents.ts` houdt bij welke file actief is en synct tekst naar de server, `workspace.ts` opent een solution, `commands/` heeft de keybindings en code actions, en `ui/` de losse onderdelen zoals tabs, explorer en dialogs.
+
+In een `class="..."` in `.html`, `.cshtml` en `.razor` geeft de completion-lijst de classes uit de gelinkte stylesheets (`commands/cssClasses.ts`), met ernaast het element zoals het er met die class uitziet. Na een `<` krijg je de HTML tags en de elementen met classes die al in het project staan, zoals `div.card` (`commands/htmlElements.ts`); de preview neemt de inhoud over van waar zo'n element het eerst gebruikt is. `cssPreview.ts` rendert dat naar een SVG image, omdat Monaco in het detailvak geen eigen HTML en styling toelaat.
 
 ## Draaien
 
