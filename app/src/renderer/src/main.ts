@@ -3,7 +3,6 @@ import { showExplorerMenu } from './commands/explorerMenu'
 import { registerCompletion, registerSignatureHelp } from './commands/completion'
 import { initHistory } from './commands/history'
 import { registerHover } from './commands/hover'
-import { registerSmartEnter } from './commands/smartEnter'
 import { registerTypingTriggers } from './commands/typingTriggers'
 import { registerTemplateTab } from './commands/templates'
 import { registerKeybindings } from './commands/keybindings'
@@ -31,7 +30,6 @@ initHistory()
 registerHover()
 registerCompletion()
 registerSignatureHelp()
-registerSmartEnter()
 registerTypingTriggers()
 registerTemplateTab()
 registerNavigation()
