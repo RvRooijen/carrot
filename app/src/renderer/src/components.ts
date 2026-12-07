@@ -17,12 +17,13 @@ export interface RazorPage {
 // How often a component can be inside itself, like a node of a tree.
 const maxNesting = 3
 
-// html: from razorToHtml, with componentsAsTemplates.
+// html: from razorToHtml, with componentsAsTemplates. body: the page for the @Body of a layout.
 export function fillComponents(
   path: string,
   text: string,
   html: string,
   components: Map<string, RazorComponent>,
+  body: RazorComponent | null,
   branchesOf: (path: string) => RazorOptions['branches']
 ): RazorPage {
   // Without a body tag the parser puts a <template> at the start in the head.
@@ -89,7 +90,30 @@ export function fillComponents(
   }
 
   fill(source, [])
+  for (const slot of source.querySelectorAll(`template[${slotAttribute}="Body"]`)) {
+    slot.replaceWith(body ? contentOf(body, source.createElement('template'), []) : 'Body')
+  }
   return { source, files, sheets }
+}
+
+export function isLayout(text: string) {
+  return /^\s*@inherits\s+[\w.]*Layout/m.test(text)
+}
+
+export function isRoutedPage(text: string) {
+  return /^\s*@page\b/m.test(text)
+}
+
+// The page to show in a layout: the preferred one when it has that layout, or else the first that does.
+export function pageInLayout(layoutPath: string, components: Map<string, RazorComponent>, preferred: string | null) {
+  const typeName = (name?: string) => name?.split('.').pop()
+  const all = [...components.values()]
+  const layout = layoutPath.split(/[\\/]/).pop()!.replace(/\.razor$/i, '')
+  // On the router, for pages without a @layout of their own.
+  const usual = all.map(({ text }) => typeName(/\bDefaultLayout\s*=\s*"@?\(?typeof\(([\w.]+)\)/.exec(text)?.[1])).find(Boolean) ?? layout
+
+  const pages = all.filter(({ text }) => isRoutedPage(text) && (typeName(/^\s*@layout\s+([\w.]+)/m.exec(text)?.[1]) ?? usual) === layout)
+  return pages.find(({ path }) => path.toLowerCase() === preferred?.toLowerCase()) ?? pages[0] ?? null
 }
 
 // A string or number in C#, with the value in one of three groups.

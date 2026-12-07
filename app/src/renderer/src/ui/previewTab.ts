@@ -1,9 +1,9 @@
-import { fillComponents, type RazorPage } from '../components'
+import { fillComponents, isLayout, isRoutedPage, pageInLayout, type RazorPage } from '../components'
 import { copiedAttributes } from '../cssPreview'
 import { flushSync, openDocument, openPage } from '../documents'
 import { editor, monaco, onEditor, pathOf } from '../editor'
 import { componentTag, copyContent, elementAround, inCodeBlock } from '../markup'
-import { componentAttribute, razorToHtml, startAttribute } from '../razorHtml'
+import { componentAttribute, razorToHtml, slotAttribute, startAttribute } from '../razorHtml'
 import { rpc } from '../rpc'
 import { parseStyles, ruleHeaders, selectorAt, withoutStates, type Styles } from '../styles'
 import { onWindow, windowOf } from '../windows'
@@ -101,6 +101,8 @@ let shown: {
 let lastMarkup: string | null = null
 // The page a component was opened from with a click: that stays the page while you are in the component.
 let openedFrom: string | null = null
+// The last file with a @page you were in, for the @Body of its layout.
+let lastPage: string | null = null
 
 // Per file, the branch of each @if with an else that the cursor was in last.
 const branches = new Map<string, Map<number, number>>()
@@ -163,7 +165,9 @@ export function initPreview() {
 
 // Also by going to another group.
 export function activeFileChanged() {
-  if (openPaths().length === 0) lastMarkup = openedFrom = null
+  if (openPaths().length === 0) lastMarkup = openedFrom = lastPage = null
+  const model = editor.getModel()
+  if (model?.getLanguageId() === 'razor' && isRoutedPage(model.getValue())) lastPage = pathOf(model.uri) ?? lastPage
   refresh()
 }
 
@@ -229,9 +233,11 @@ async function update() {
   // In a component on the page, its own branches follow the cursor.
   const ownHtml = !isOwn && !isCss && /\.razor$/i.test(path) ? toHtml(path, ownText, offset) : ''
   const html = toHtml(markupPath, text, isCss ? hiddenClass(markupPath, text, selector) : isOwn ? offset : -1)
-  const components = html.includes(`${componentAttribute}=`) ? withOwnText(await componentsFor(markupPath), path, ownText) : noComponents
+  const hasBody = html.includes(`${slotAttribute}=`)
+  const components = hasBody || html.includes(`${componentAttribute}=`) ? withOwnText(await componentsFor(markupPath), path, ownText) : noComponents
   const isSame = shown?.path === markupPath && shown.html === html && shown.ownHtml === ownHtml && shown.components === components
-  const filled = isSame ? shown!.page : fillComponents(markupPath, text, html, components, (file) => branches.get(file))
+  const body = hasBody ? pageInLayout(markupPath, components, lastPage) : null
+  const filled = isSame ? shown!.page : fillComponents(markupPath, text, html, components, body, (file) => branches.get(file))
 
   let sheets = [...(await stylesheetsFor(markupPath)), ...filled.sheets]
   if (isCss) {
@@ -243,9 +249,9 @@ async function update() {
     const css = await Promise.all(styles.sheets.map(({ path: from, sheet }) => cssText(sheet, from.startsWith('<style>') ? markupPath : from)))
     const page = loaded
     if (!page) return
-    const body = await buildBody(page, filled)
+    const content = await buildBody(page, filled)
     if (current !== request || page !== loaded) return
-    draw(page, css, body, shown?.path === markupPath)
+    draw(page, css, content, shown?.path === markupPath)
     shown = { path: markupPath, text, html, ownHtml, components, page: filled, sheets, styles }
     findOverlays(page)
     fit()
@@ -271,7 +277,7 @@ function pageFor(path: string, language?: string) {
 function toHtml(path: string, text: string, cursor: number) {
   let chosen = branches.get(path)
   if (!chosen) branches.set(path, (chosen = new Map()))
-  return razorToHtml(text, { cursor, branches: chosen, componentsAsTemplates: true })
+  return razorToHtml(text, { cursor, branches: chosen, componentsAsTemplates: true, isSlot: (name) => name === 'Body' && isLayout(text) })
 }
 
 // For a selector that is about nothing on the page, where its class is in the file: in another branch of an @if. -1
