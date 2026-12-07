@@ -42,7 +42,7 @@ export function openWindow(bounds: Bounds, onClosing: () => void) {
   // Monaco tells windows apart by this number when it waits for an animation frame.
   Object.defineProperty(opened, 'vscodeWindowId', { value: nextId++ })
   // A blank page has no doctype, and with that other rules for its layout.
-  opened.document.write('<!doctype html><html><head><title>IDE</title></head><body></body></html>')
+  opened.document.write('<!doctype html><html><head><title>Carrot</title></head><body></body></html>')
   opened.document.close()
   opened.document.body.className = 'tab-window'
   mirrorStyles(opened)

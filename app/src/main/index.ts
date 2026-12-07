@@ -7,6 +7,8 @@ import { startServer, type Server } from './server'
 import { readSettings, updateSettings } from './settings'
 import type { RunProfile } from '../shared/protocol'
 
+const icon = join(__dirname, '../../resources/icon.ico')
+
 let server: Server
 let mainWindow: BrowserWindow | null = null
 
@@ -14,6 +16,7 @@ function createWindow() {
   const window = (mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
+    icon,
     backgroundColor: '#1e1e1e',
     autoHideMenuBar: true,
     webPreferences: {
@@ -58,7 +61,7 @@ function allowTabWindows(main: BrowserWindow) {
 
   main.webContents.setWindowOpenHandler(({ url }) =>
     url === 'about:blank'
-      ? { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, useContentSize: true, minWidth: 300, minHeight: 200, backgroundColor: '#1e1e1e' } }
+      ? { action: 'allow', overrideBrowserWindowOptions: { icon, autoHideMenuBar: true, useContentSize: true, minWidth: 300, minHeight: 200, backgroundColor: '#1e1e1e' } }
       : { action: 'deny' }
   )
   main.webContents.on('did-create-window', (child) => {
