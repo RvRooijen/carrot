@@ -1,4 +1,5 @@
 using Ide.Server.Rpc;
+using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Completion;
 using Microsoft.CodeAnalysis.Tags;
@@ -12,12 +13,24 @@ namespace Ide.Server.Completion;
 // when it is selected instead of for every item up front.
 public sealed class Completions
 {
-    sealed record Kept(int Id, Document Document, Microsoft.CodeAnalysis.Completion.CompletionList List);
+    sealed record Kept(int Id, Document Document, IReadOnlyList<CompletionItem> Items, TextSpan Span, RazorSource.CodePosition? Razor);
 
     Kept? last;
     int nextId;
 
-    public async Task<CompletionList> GetAsync(Document document, int offset, string? triggerCharacter, CancellationToken cancellationToken)
+    public Task<CompletionList> GetAsync(Document document, int offset, string? triggerCharacter, CancellationToken cancellationToken) =>
+        GetAsync(document, offset, triggerCharacter, null, cancellationToken);
+
+    // In the C# of a Razor file: asked of the generated code, with the span in the Razor file.
+    public async Task<CompletionList> GetAsync(RazorSource.CodePosition code, string? triggerCharacter, CancellationToken cancellationToken)
+    {
+        // The @ itself is not in the generated code.
+        var trigger = triggerCharacter == "@" ? null : triggerCharacter;
+        var list = await GetAsync(code.Document, code.Position, trigger, code, cancellationToken);
+        return list with { SpanStart = code.WordStart, SpanLength = code.WordLength };
+    }
+
+    async Task<CompletionList> GetAsync(Document document, int offset, string? triggerCharacter, RazorSource.CodePosition? razor, CancellationToken cancellationToken)
     {
         var service = CompletionService.GetService(document);
         if (service == null)
@@ -36,11 +49,13 @@ public sealed class Completions
         var list = await service.GetCompletionsAsync(document, offset, trigger, cancellationToken: cancellationToken);
 
         var id = Interlocked.Increment(ref nextId);
-        last = new Kept(id, document, list);
+        // The names the Razor generator uses for itself are of no use to anyone else.
+        var kept = razor == null ? list.ItemsList : list.ItemsList.Where(i => !i.DisplayText.StartsWith("__")).ToList();
+        last = new Kept(id, document, kept, list.Span, razor);
 
         // A list that only suggests (the name of a new variable, a lambda parameter) is no reason to replace what is typed.
         var suggesting = list.SuggestionModeItem != null;
-        var items = list.ItemsList.Select(item => new CompletionEntry(
+        var items = kept.Select(item => new CompletionEntry(
             item.DisplayTextPrefix + item.DisplayText,
             item.DisplayTextSuffix.Length > 0 ? item.DisplayTextSuffix : null,
             item.InlineDescription.Length > 0 ? item.InlineDescription : null,
@@ -55,27 +70,36 @@ public sealed class Completions
 
     public async Task<CompletionDetails> DetailsAsync(int listId, int index, CancellationToken cancellationToken)
     {
-        if (last is not { } kept || kept.Id != listId || index < 0 || index >= kept.List.ItemsList.Count)
+        if (last is not { } kept || kept.Id != listId || index < 0 || index >= kept.Items.Count)
             return new CompletionDetails(null, null, []);
 
         var service = CompletionService.GetService(kept.Document)!;
-        var item = kept.List.ItemsList[index];
+        var item = kept.Items[index];
 
         var description = await service.GetDescriptionAsync(kept.Document, item, cancellationToken: cancellationToken);
         var change = await service.GetChangeAsync(kept.Document, item, cancellationToken: cancellationToken);
 
         // The part of the change on the item's own span is what gets typed; the rest goes elsewhere in the file.
-        var span = kept.List.Span;
+        var span = kept.Span;
         string? insertText = null;
         var additional = new List<TextEdit>();
+        TextEdit? modifiers = null;
         foreach (var textChange in change.TextChanges)
         {
-            if (textChange.Span.IntersectsWith(span) || textChange.Span.Start == span.Start)
+            if (kept.Razor != null && textChange.Span.Start < span.Start && textChange.Span.End >= span.End)
+            {
+                var before = (await kept.Document.GetTextAsync(cancellationToken)).ToString(TextSpan.FromBounds(textChange.Span.Start, span.Start));
+                if (RazorEdits.Override(before, textChange.NewText ?? "", kept.Razor.WordStart) is var (text, edit))
+                    (insertText, modifiers) = (text, edit);
+            }
+            else if (textChange.Span.IntersectsWith(span) || textChange.Span.Start == span.Start)
                 insertText = InsertTextFor(textChange, span, await kept.Document.GetTextAsync(cancellationToken));
             else
                 additional.Add(new TextEdit(textChange.Span.Start, textChange.Span.Length, textChange.NewText ?? ""));
         }
 
+        if (kept.Razor != null)
+            additional = [.. RazorEdits.Usings(additional, kept.Razor.RazorText), .. modifiers == null ? Array.Empty<TextEdit>() : [modifiers]];
         return new CompletionDetails(description?.Text, insertText, additional);
     }
 

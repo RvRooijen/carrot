@@ -16,6 +16,7 @@ public sealed class EditorEndpoints(
     IEnumerable<ISymbolAction> actions,
     IEnumerable<ITypingTrigger> triggers,
     UserRequests requests,
+    RazorSource razor,
     RoslynActions roslynActions) : IRpcEndpoint
 {
     public async Task<SymbolInfo?> GetSymbolAt(PositionRequest request)
@@ -100,6 +101,14 @@ public sealed class EditorEndpoints(
 
     public async Task<HoverResult> GetHover(PositionRequest request)
     {
+        if (RazorSource.IsRazor(request.Path))
+        {
+            return await razor.SolutionAsync(CancellationToken.None) is { } solution
+                && await RazorSource.SymbolAtAsync(solution, request.Path, request.Offset, CancellationToken.None) is { } found
+                ? new HoverResult(await Hover.MarkdownAsync(found.Document, found.Symbol, found.Position, CancellationToken.None), found.Span.Start, found.Span.Length)
+                : new HoverResult(null, 0, 0);
+        }
+
         if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (document, symbol, span))
             return new HoverResult(null, 0, 0);
 
@@ -108,6 +117,15 @@ public sealed class EditorEndpoints(
 
     public async Task<SignatureHelpResult?> GetSignatureHelp(PositionRequest request)
     {
+        if (RazorSource.IsRazor(request.Path))
+        {
+            if (await razor.SolutionAsync(CancellationToken.None) is not { } solution
+                || await RazorSource.PositionAsync(solution, request.Path, request.Offset, CancellationToken.None) is not var (generated, position))
+                return null;
+            var isWritten = await RazorSource.IsWrittenAsync(solution, request.Path, CancellationToken.None);
+            return await SignatureHelp.AtAsync(generated, position, isWritten, CancellationToken.None);
+        }
+
         var document = workspace.TryGetDocument(request.Path);
         return document == null ? null : await SignatureHelp.AtAsync(document, request.Offset, CancellationToken.None);
     }

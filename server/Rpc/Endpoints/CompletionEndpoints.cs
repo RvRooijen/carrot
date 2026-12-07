@@ -6,7 +6,7 @@ using Ide.Server.Workspace;
 
 namespace Ide.Server.Rpc.Endpoints;
 
-public sealed class CompletionEndpoints(WorkspaceState workspace, Completions completions) : IRpcEndpoint
+public sealed class CompletionEndpoints(WorkspaceState workspace, RazorSource razor, Completions completions) : IRpcEndpoint
 {
     // Every keystroke can ask again; only the newest list is still wanted.
     readonly LatestOnly requests = new();
@@ -16,11 +16,20 @@ public sealed class CompletionEndpoints(WorkspaceState workspace, Completions co
     {
         var cancellationToken = requests.Next();
         var document = workspace.TryGetDocument(request.Path);
-        if (document == null)
+        if (document == null && !RazorSource.IsRazor(request.Path))
             return new CompletionList(0, request.Offset, 0, []);
 
         try
         {
+            if (document == null)
+            {
+                if (await razor.CodeAtAsync(request.Path, request.Offset, cancellationToken) is not { } code)
+                    return new CompletionList(0, request.Offset, 0, []);
+                var inRazor = await completions.GetAsync(code, request.TriggerCharacter, cancellationToken);
+                var templates = await TemplateContexts.AtAsync(code, cancellationToken);
+                return inRazor with { Context = templates.Context, TypeName = templates.TypeName };
+            }
+
             var list = await completions.GetAsync(document, request.Offset, request.TriggerCharacter, cancellationToken);
             var context = await TemplateContexts.AtAsync(document, request.Offset, cancellationToken);
             return list with { Context = context.Context, TypeName = context.TypeName };
@@ -34,7 +43,11 @@ public sealed class CompletionEndpoints(WorkspaceState workspace, Completions co
     public async Task<TemplateContext> GetTemplateContext(PositionRequest request)
     {
         var document = workspace.TryGetDocument(request.Path);
-        return document == null ? new TemplateContext("none", null) : await TemplateContexts.AtAsync(document, request.Offset, CancellationToken.None);
+        if (document != null)
+            return await TemplateContexts.AtAsync(document, request.Offset, CancellationToken.None);
+
+        var code = RazorSource.IsRazor(request.Path) ? await razor.CodeAtAsync(request.Path, request.Offset, CancellationToken.None) : null;
+        return code == null ? new TemplateContext("none", null) : await TemplateContexts.AtAsync(code, CancellationToken.None);
     }
 
     public Task<CompletionDetails> GetCompletionDetails(CompletionDetailsRequest request) =>

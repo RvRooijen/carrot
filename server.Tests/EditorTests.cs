@@ -248,4 +248,16 @@ public class TemplateContextTests
         Assert.Equal(context, result.Context);
         Assert.Equal(typeName, result.TypeName);
     }
+
+    [Fact]
+    public async Task Parameter_hints_skip_a_call_that_is_only_in_the_generated_code()
+    {
+        var test = TestCode.Create("class C { void Add(int x) { } void M(int y) { Add(y$$); } }");
+
+        var own = await SignatureHelp.AtAsync(test.Document("Test.cs"), test.Marker("Test.cs"), CancellationToken.None);
+        var generated = await SignatureHelp.AtAsync(test.Document("Test.cs"), test.Marker("Test.cs"), _ => false, CancellationToken.None);
+
+        Assert.NotNull(own);
+        Assert.Null(generated);
+    }
 }

@@ -1,4 +1,5 @@
 using Ide.Server.Rpc;
+using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -8,6 +9,15 @@ namespace Ide.Server.Templates;
 // statements. The templates themselves live in the app; this only tells which ones fit at the cursor.
 public static class TemplateContexts
 {
+    // All markup is generated as statements, so in a Razor file only a word that is a statement itself counts.
+    public static async Task<TemplateContext> AtAsync(RazorSource.CodePosition code, CancellationToken cancellationToken)
+    {
+        var context = await AtAsync(code.Document, code.Position + 1, cancellationToken);
+        var root = (await code.Document.GetSyntaxRootAsync(cancellationToken))!;
+        var isStatement = root.FindToken(code.Position).Parent?.Parent is ExpressionStatementSyntax or VariableDeclarationSyntax;
+        return context.Context == "statement" && !isStatement ? context with { Context = "none" } : context;
+    }
+
     public static async Task<TemplateContext> AtAsync(Document document, int offset, CancellationToken cancellationToken)
     {
         var root = await document.GetSyntaxRootAsync(cancellationToken);

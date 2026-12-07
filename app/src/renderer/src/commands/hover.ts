@@ -5,7 +5,7 @@ import { rpc } from '../rpc'
 // The tooltip on a name: its signature and documentation, from Roslyn. Problems on the same spot show with it,
 // as Monaco puts the markers in the same hover.
 export function registerHover() {
-  monaco.languages.registerHoverProvider('csharp', {
+  monaco.languages.registerHoverProvider(['csharp', 'razor'], {
     async provideHover(model, position) {
       const path = pathOf(model.uri)
       if (!path) return null

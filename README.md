@@ -31,7 +31,7 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 
 `app/src/renderer/src/main.ts` koppelt de modules aan elkaar. `documents.ts` houdt bij welke file actief is en synct tekst naar de server, `workspace.ts` opent een solution, `commands/` heeft de keybindings en code actions, en `ui/` de losse onderdelen zoals tabs, explorer en dialogs.
 
-C# in `.razor` en `.cshtml` gaat via de code die de Razor generator ervan maakt: `Workspace/RazorSource.cs` zoekt met de `#line` regels de plek in de ene bij de plek in de andere. Go to definition en find usages gebruiken dat.
+C# in `.razor` en `.cshtml` gaat via de code die de Razor generator ervan maakt: `Workspace/RazorSource.cs` zoekt met de `#line` regels de plek in de ene bij de plek in de andere. Completion, parameter hints, hover, go to definition en find usages gebruiken dat.
 
 In een `class="..."` in `.html`, `.cshtml` en `.razor` geeft de completion-lijst de classes uit de gelinkte stylesheets (`commands/cssClasses.ts`), met ernaast het element zoals het er met die class uitziet. Na een `<` krijg je de HTML tags en de elementen met classes die al in het project staan, zoals `div.card` (`commands/htmlElements.ts`); de preview neemt de inhoud over van waar zo'n element het eerst gebruikt is. `cssPreview.ts` rendert dat naar een SVG image, omdat Monaco in het detailvak geen eigen HTML en styling toelaat.
 

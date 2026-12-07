@@ -11,7 +11,11 @@ public static class SignatureHelp
 {
     static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.MinimallyQualifiedFormat;
 
-    public static async Task<SignatureHelpResult?> AtAsync(Document document, int offset, CancellationToken cancellationToken)
+    public static Task<SignatureHelpResult?> AtAsync(Document document, int offset, CancellationToken cancellationToken) =>
+        AtAsync(document, offset, _ => true, cancellationToken);
+
+    // isWritten: for generated code, whether a ( is the person's own.
+    public static async Task<SignatureHelpResult?> AtAsync(Document document, int offset, Func<SyntaxToken, bool> isWritten, CancellationToken cancellationToken)
     {
         var root = await document.GetSyntaxRootAsync(cancellationToken);
         var model = await document.GetSemanticModelAsync(cancellationToken);
@@ -24,7 +28,8 @@ public static class SignatureHelp
 
         // The innermost argument list the cursor is inside of: after its ( and before its ).
         var arguments = token.Parent?.AncestorsAndSelf().OfType<ArgumentListSyntax>()
-            .FirstOrDefault(a => a.OpenParenToken.Span.End <= offset && (a.CloseParenToken.IsMissing || offset <= a.CloseParenToken.SpanStart));
+            .FirstOrDefault(a => a.OpenParenToken.Span.End <= offset && (a.CloseParenToken.IsMissing || offset <= a.CloseParenToken.SpanStart)
+                && isWritten(a.OpenParenToken));
         if (arguments == null)
             return null;
 
