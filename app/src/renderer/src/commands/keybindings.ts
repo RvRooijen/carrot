@@ -4,6 +4,7 @@ import { rpc } from '../rpc'
 import { onSettingsChanged, settings } from '../settings'
 import { toggle } from '../ui/bottomPanel'
 import { isModalOpen } from '../ui/modal'
+import { togglePreview } from '../ui/previewPane'
 import { toggleProblems } from '../ui/problems'
 import { showSearch } from '../ui/searchPopup'
 import { showFind } from '../ui/findPopup'
@@ -49,6 +50,7 @@ export const commands: Command[] = [
   { id: 'ide.safeDelete', label: 'Safe delete', scope: 'editor', keys: ['Ctrl+R D', 'Ctrl+R Ctrl+D'], run: safeDelete },
   { id: 'ide.goToDefinition', label: 'Go to definition', scope: 'editor', keys: ['F12'], run: goToDefinition },
   { id: 'ide.findUsages', label: 'Find usages', scope: 'editor', keys: ['Shift+F12'], run: findUsages },
+  { id: 'ide.preview', label: 'Show or hide the preview', scope: 'global', keys: ['Alt+P'], run: togglePreview },
   {
     id: 'ide.search',
     label: 'Search everywhere',

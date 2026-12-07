@@ -67,6 +67,23 @@ public sealed class StylesheetsTests : IDisposable
         Assert.Equal(0, elements[1].Offset);
     }
 
+    [Theory]
+    [InlineData("wwwroot/css/site.css", "../img/logo.png", true)]
+    [InlineData("Page.razor", "img/logo.png", true)]
+    [InlineData("Page.razor", "~/img/logo.png?v=1", true)]
+    [InlineData("Page.razor", "/img/other.png", false)]
+    [InlineData("Page.razor", "../../secret.png", false)]
+    [InlineData("Page.razor", "appsettings.json", false)]
+    public async Task An_image_is_found_beside_the_file_or_in_wwwroot(string from, string url, bool found)
+    {
+        Write("wwwroot/img/logo.png", "png");
+        Write("appsettings.json", "{}");
+
+        var data = await Assets.DataUrlAsync(Workspace(), Write(from, ""), url);
+
+        Assert.Equal(found ? "data:image/png;base64,cG5n" : null, data);
+    }
+
     string Write(string name, string text)
     {
         var path = Path.Combine(root, name.Replace('/', Path.DirectorySeparatorChar));

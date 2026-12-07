@@ -31,6 +31,8 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 
 `app/src/renderer/src/main.ts` koppelt de modules aan elkaar. `documents.ts` houdt bij welke file actief is en synct tekst naar de server, `workspace.ts` opent een solution, `commands/` heeft de keybindings en code actions, en `ui/` de losse onderdelen zoals tabs, explorer en dialogs.
 
+Naast een `.razor`, `.cshtml`, `.html` of `.css` staat een preview van de pagina (`ui/previewPane.ts`). Er draait niets voor: `razorHtml.ts` laat de code weg, een `@Naam` staat er als tekst, een `@foreach` één keer en een component zonder inhoud als blok met zijn naam. Rechtsboven kies je een aspect ratio of schermformaat, zoomen gaat met de knoppen of Ctrl+scroll, en slepen met de middelste muisknop. Het element onder de cursor is omlijnd, klikken in de preview gaat naar de tag, en met rechts kies je tussen de tag en de CSS-regels van dat element. Bij een stylesheet is het de pagina die hem gebruikt, met de elementen van de selector omlijnd.
+
 C# in `.razor` en `.cshtml` gaat via de code die de Razor generator ervan maakt: `Workspace/RazorSource.cs` zoekt met de `#line` regels de plek in de ene bij de plek in de andere. Completion, parameter hints, hover, go to definition en find usages gebruiken dat.
 
 In een `class="..."` in `.html`, `.cshtml` en `.razor` geeft de completion-lijst de classes uit de gelinkte stylesheets (`commands/cssClasses.ts`), met ernaast het element zoals het er met die class uitziet. Na een `<` krijg je de HTML tags en de elementen met classes die al in het project staan, zoals `div.card` (`commands/htmlElements.ts`); de preview neemt de inhoud over van waar zo'n element het eerst gebruikt is. `cssPreview.ts` rendert dat naar een SVG image, omdat Monaco in het detailvak geen eigen HTML en styling toelaat.
@@ -77,6 +79,7 @@ Elk project in een profile heeft een `ready`: een regex voor de regel die het pr
 - Ctrl+Shift+B: solution builden
 - Shift+F10: geselecteerde run configuratie starten
 - Ctrl+F2: stoppen
+- Alt+P: preview naast Razor en CSS aan of uit
 - Alt+4: Run panel
 - Alt+6: Problems panel
 - Ctrl+F4: tab sluiten

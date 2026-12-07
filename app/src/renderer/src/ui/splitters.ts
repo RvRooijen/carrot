@@ -1,9 +1,9 @@
-// Dragging the border between the explorer and the editor, and above the bottom panel. Sizes are remembered.
+// Dragging the border between the explorer and the editor, beside the preview, and above the bottom panel. Sizes are remembered.
 
 interface Splitter {
   handle: HTMLElement
   target: HTMLElement
-  // The size grows when dragging this way: right for the explorer, up for the panel.
+  // The size grows when dragging this way: right for the explorer, left for the preview, up for the panel.
   axis: 'x' | 'y'
   direction: 1 | -1
   min: number
@@ -22,6 +22,15 @@ export function initSplitters() {
       min: 140,
       max: () => window.innerWidth * 0.6,
       key: 'size:sidebar'
+    },
+    {
+      handle: document.getElementById('preview-splitter')!,
+      target: document.getElementById('preview')!,
+      axis: 'x',
+      direction: -1,
+      min: 200,
+      max: () => editorArea.clientWidth - 250,
+      key: 'size:preview'
     },
     {
       handle: document.getElementById('panel-splitter')!,

@@ -10,6 +10,7 @@ import { registerTemplateTab } from './commands/templates'
 import { registerKeybindings } from './commands/keybindings'
 import { interceptCtrlClick, registerNavigation } from './commands/navigation'
 import { initDocuments, openDocument, saveAll, tabClosed } from './documents'
+import { initPreviewPane } from './ui/previewPane'
 import { initProblems } from './ui/problems'
 import { initSidebar } from './ui/sidebar'
 import { initMainMenu } from './ui/mainMenu'
@@ -46,5 +47,6 @@ initMainMenu([
   { label: 'Settings...', run: showSettings }
 ])
 initSplitters()
+initPreviewPane()
 window.ide.onCloseRequested(dirtyPaths, saveAll)
 openLastWorkspace()

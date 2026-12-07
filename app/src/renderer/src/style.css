@@ -179,9 +179,101 @@ main {
   flex-direction: column;
 }
 
-#editor {
+#editor-row {
   flex: 1;
   min-height: 0;
+  display: flex;
+}
+
+#editor {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The page of a Razor or CSS file beside it (ui/previewPane.ts). */
+#preview {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 50%;
+  max-width: calc(100% - 250px);
+  background: var(--panel-background);
+  border-left: 1px solid var(--border);
+}
+
+.preview-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.preview-bar button {
+  min-width: 22px;
+  padding: 1px 5px;
+  background: none;
+  color: var(--text);
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.preview-bar button:hover {
+  background: var(--hover-background);
+}
+
+.preview-bar select {
+  margin-left: 6px;
+  padding: 1px 4px;
+  background: var(--button-background);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  font: inherit;
+}
+
+.preview-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.preview-stage[data-ide-dragging] {
+  cursor: grabbing;
+}
+
+.preview-stage.zoomed {
+  overflow: auto;
+}
+
+#preview.collapsed,
+#editor-row:has(#preview.collapsed) #preview-splitter {
+  display: none;
+}
+
+#preview iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  background: #fff;
+  transform-origin: 0 0;
+}
+
+#preview .message {
+  position: absolute;
+  inset: 0;
+  padding: 16px;
+  background: var(--panel-background);
+  color: var(--text-muted);
+}
+
+body.resizing-x #preview iframe {
+  pointer-events: none;
 }
 
 #tabs {

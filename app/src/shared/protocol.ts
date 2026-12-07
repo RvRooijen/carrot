@@ -304,6 +304,8 @@ export interface ServerApi {
   getCompletionDetails(req: { listId: number; index: number }): CompletionDetails
   // The stylesheets that apply to a markup file, in the order they are linked.
   getStylesheets(req: { path: string }): Stylesheet[]
+  // An image or font of the project as a data: url; null when it is not there.
+  getAsset(req: { from: string; url: string }): string | null
   // Most used first.
   getMarkupElements(req: { path: string }): ElementUsage[]
   getTemplateContext(req: { path: string; offset: number }): { context: TemplateContextKind; typeName: string | null }

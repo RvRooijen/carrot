@@ -55,6 +55,8 @@ public sealed class CompletionEndpoints(WorkspaceState workspace, RazorSource ra
 
     public Task<IReadOnlyList<Stylesheet>> GetStylesheets(DocumentRequest request) => Stylesheets.ForAsync(workspace, request.Path);
 
+    public Task<string?> GetAsset(AssetRequest request) => Assets.DataUrlAsync(workspace, request.From, request.Url);
+
     public async Task<IReadOnlyList<ElementUsage>> GetMarkupElements(DocumentRequest request)
     {
         try
