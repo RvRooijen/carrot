@@ -1,5 +1,6 @@
 using Ide.Server.Rpc;
 using Ide.Server.Workspace;
+using ProjectInfo = Ide.Server.Rpc.ProjectInfo;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.FindSymbols;
 
@@ -18,14 +19,15 @@ public static class SymbolSearch
 
         var found = new List<(int Score, int KindOrder, SearchResult Result)>();
 
-        foreach (var document in solution.Projects.SelectMany(p => p.Documents))
+        // Everything the explorer shows, so also .razor, .css and .json.
+        foreach (var project in Projects(solution))
         {
-            if (document.FilePath == null || ProjectFiles.IsBuildOutput(document.FilePath))
-                continue;
-
-            var score = Score(Path.GetFileName(document.FilePath), query);
-            if (score >= 0)
-                found.Add((score, 2, new SearchResult("file", Path.GetFileName(document.FilePath), document.Project.Name, document.FilePath, 0)));
+            foreach (var file in project.Files)
+            {
+                var score = Score(Path.GetFileName(file), query);
+                if (score >= 0)
+                    found.Add((score, 2, new SearchResult("file", Path.GetFileName(file), project.Name, file, 0)));
+            }
         }
 
         var symbols = await SymbolFinder.FindSourceDeclarationsWithPatternAsync(solution, query, SymbolFilter.TypeAndMember, cancellationToken);
@@ -34,13 +36,13 @@ public static class SymbolSearch
             if (symbol.IsImplicitlyDeclared || !IsSearchable(symbol))
                 continue;
 
+            // What is in the @code of a Razor file is found there, and not in the code generated from it.
             var location = symbol.Locations.FirstOrDefault(l => l.IsInSource);
-            var path = location?.SourceTree?.FilePath;
-            if (location == null || string.IsNullOrEmpty(path) || ProjectFiles.IsBuildOutput(path))
+            if (location == null || await RazorSource.PlaceAsync(solution, location, cancellationToken) is not { Path.Length: > 0 } place)
                 continue;
 
             var score = Score(symbol.Name, query);
-            found.Add((score < 0 ? 3 : score, symbol is INamedTypeSymbol ? 0 : 1, new SearchResult(Kind(symbol), symbol.Name, Detail(symbol), path, location.SourceSpan.Start)));
+            found.Add((score < 0 ? 3 : score, symbol is INamedTypeSymbol ? 0 : 1, new SearchResult(Kind(symbol), symbol.Name, Detail(symbol), place.Path, place.Offset)));
         }
 
         return found
@@ -52,6 +54,20 @@ public static class SymbolSearch
             .Take(MaxResults)
             .Select(f => f.Result)
             .ToList();
+    }
+
+    static readonly TimeSpan FilesAreFresh = TimeSpan.FromSeconds(5);
+    static (Solution Solution, DateTime At, IReadOnlyList<ProjectInfo> Projects)? last;
+
+    // Reads the project folders, which is too slow to do again for every letter that is typed.
+    static IReadOnlyList<ProjectInfo> Projects(Solution solution)
+    {
+        if (last is { } known && known.Solution == solution && DateTime.UtcNow - known.At < FilesAreFresh)
+            return known.Projects;
+
+        var projects = ProjectFiles.Describe(solution);
+        last = (solution, DateTime.UtcNow, projects);
+        return projects;
     }
 
     static int Score(string name, string query)
