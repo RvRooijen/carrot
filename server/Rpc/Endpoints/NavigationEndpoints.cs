@@ -1,11 +1,12 @@
 using Ide.Server.Common;
 using Ide.Server.Navigation;
+using Ide.Server.Styles;
 using Ide.Server.Workspace;
 using Microsoft.CodeAnalysis;
 
 namespace Ide.Server.Rpc.Endpoints;
 
-public sealed class NavigationEndpoints(RazorSource razor, SourceLink sourceLink, LibrarySource librarySource) : IRpcEndpoint
+public sealed class NavigationEndpoints(WorkspaceState workspace, RazorSource razor, SourceLink sourceLink, LibrarySource librarySource) : IRpcEndpoint
 {
     readonly LatestOnly usageSearches = new();
 
@@ -28,7 +29,10 @@ public sealed class NavigationEndpoints(RazorSource razor, SourceLink sourceLink
         }
 
         if (await SymbolAtAsync(request) is not var (document, symbol))
-            return new DefinitionResult(null, 0, "No symbol at the cursor");
+        {
+            var css = await CssNavigation.TargetsAsync(workspace, request.Path, request.Offset, CancellationToken.None);
+            return css.Count > 0 ? new DefinitionResult(css[0].Path, css[0].Offset, null) : new DefinitionResult(null, 0, "No symbol at the cursor");
+        }
 
         var definition = await SymbolNavigation.DefinitionAsync(document.Project.Solution, symbol, CancellationToken.None);
         if (definition.Path != null)
@@ -49,11 +53,15 @@ public sealed class NavigationEndpoints(RazorSource razor, SourceLink sourceLink
     }
 
     // F12 and Ctrl+click: for an interface or an abstract or virtual member, the declaration and everything that
-    // implements or overrides it, to choose from; otherwise the one definition.
+    // implements or overrides it, to choose from; otherwise the one definition. For a CSS class its rules, or from a
+    // stylesheet where it is used.
     public async Task<DefinitionTargets> GetDefinitionTargets(PositionRequest request)
     {
-        if (!librarySource.Handles(request.Path)
-            && await SymbolAtAsync(request) is var (document, symbol)
+        var found = librarySource.Handles(request.Path) ? null : await SymbolAtAsync(request);
+        if (found == null && await CssNavigation.TargetsAsync(workspace, request.Path, request.Offset, CancellationToken.None) is { Count: > 0 } css)
+            return new DefinitionTargets(css, null);
+
+        if (found is var (document, symbol)
             && await SymbolNavigation.ImplementationsAsync(document.Project.Solution, symbol, CancellationToken.None) is { Count: > 0 } implementations)
         {
             var declaration = await SymbolNavigation.DefinitionAsync(document.Project.Solution, symbol, CancellationToken.None);
@@ -73,8 +81,18 @@ public sealed class NavigationEndpoints(RazorSource razor, SourceLink sourceLink
     public async Task<UsagesResult> FindUsages(PositionRequest request)
     {
         var cancellationToken = usageSearches.Next();
-        if (await SymbolAtAsync(request) is not var (document, symbol))
-            return new UsagesResult(null, [], "No symbol at the cursor");
+        var found = await SymbolAtAsync(request);
+        if (found is not var (document, symbol))
+        {
+            try
+            {
+                return await CssNavigation.UsagesAsync(workspace, request.Path, request.Offset, cancellationToken) ?? new UsagesResult(null, [], "No symbol at the cursor");
+            }
+            catch (OperationCanceledException)
+            {
+                return new UsagesResult(null, [], "Cancelled");
+            }
+        }
 
         try
         {

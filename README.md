@@ -22,7 +22,7 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 - `Triggers/` dingen die je typt en die Roslyn uitbreidt, zoals `///`. Elke trigger is een `ITypingTrigger` in DI; de app herkent het typen in `commands/typingTriggers.ts`.
 - `Implementation/` een method body laten schrijven door Claude.
 - `Claude/` `claude -p` aanroepen.
-- `Styles/` welke stylesheets bij een markup file horen, en welke elementen met classes het project gebruikt.
+- `Styles/` welke stylesheets bij een markup file horen, en welke elementen met classes het project gebruikt, en navigeren tussen een class en zijn regels.
 - `Search/`, `Problems/` Ctrl+T en de diagnostics.
 - `RunProfiles/` Claude laten uitzoeken hoe projecten lokaal gestart worden.
 - `Roslyn/` losse helpers: contracts van types, formatting.
@@ -66,8 +66,8 @@ Elk project in een profile heeft een `ready`: een regex voor de regel die het pr
   - Op `@code` in een `.razor`: Move to `.razor.cs`, als partial class met de usings die het nodig heeft.
 - Alt+Insert: Generate, iets toevoegen aan de class waar de cursor in staat
 - Ctrl+T: zoeken naar files, types en members; Tab vult de naam aan, `naam:12` gaat naar regel 12
-- F12 / Ctrl+klik: naar de definitie, ook vanuit `@Naam` en component-tags in Razor; buiten de solution de echte source via SourceLink (read-only)
-- Shift+F12: usages zoeken, ook in de C# van `.razor` en `.cshtml`
+- F12 / Ctrl+klik: naar de definitie, ook vanuit `@Naam` en component-tags in Razor, van een CSS class naar zijn regels en andersom; buiten de solution de echte source via SourceLink (read-only)
+- Shift+F12: usages zoeken, ook in de C# van `.razor` en `.cshtml`, en van een CSS class
 - Ctrl+Shift+F: zoeken in alle files (Aa, hele woorden, regex)
 - Ctrl+R M: extract method op de selectie
 - Ctrl+R R: rename, overal in de solution en de file mee als het type zo heet
