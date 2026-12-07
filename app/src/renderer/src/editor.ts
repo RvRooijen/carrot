@@ -1,11 +1,29 @@
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
+import CssWorker from 'monaco-editor/language/css/css.worker?worker'
+import HtmlWorker from 'monaco-editor/language/html/html.worker?worker'
+import JsonWorker from 'monaco-editor/language/json/json.worker?worker'
 import { onSettingsChanged, settings, themeValue } from './settings'
 import type { TextEdit } from '../../shared/protocol'
 
 self.MonacoEnvironment = {
-  getWorker: () => new EditorWorker()
+  // label: the language, or something else for the editor itself.
+  getWorker: (_, label) => {
+    if (['css', 'scss', 'less'].includes(label)) return new CssWorker()
+    if (['html', 'razor', 'handlebars'].includes(label)) return new HtmlWorker()
+    if (label === 'json') return new JsonWorker()
+    return new EditorWorker()
+  }
 }
+
+// What Monaco knows about these languages itself, except for what the app does its own way: the tags with a preview
+// (commands/htmlElements.ts), and going to a class or a file (commands/navigation.ts).
+for (const language of [monaco.html.htmlDefaults, monaco.html.razorDefaults]) {
+  language.setModeConfiguration({ ...language.modeConfiguration, completionItems: false, links: false })
+}
+monaco.css.cssDefaults.setModeConfiguration({ ...monaco.css.cssDefaults.modeConfiguration, definitions: false })
+// appsettings.json and the like can have comments.
+monaco.json.jsonDefaults.setDiagnosticsOptions({ ...monaco.json.jsonDefaults.diagnosticsOptions, allowComments: true, trailingCommas: 'ignore' })
 
 // Every Monaco editor in the app takes its colors from the theme variables in style.css, so it looks like the
 // rest, and follows Settings.
