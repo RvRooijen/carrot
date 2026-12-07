@@ -1,21 +1,27 @@
+import { fillComponents, type RazorPage } from '../components'
 import { copiedAttributes } from '../cssPreview'
-import { flushSync, openDocument } from '../documents'
+import { flushSync, openDocument, openPage } from '../documents'
 import { editor, monaco, pathOf } from '../editor'
-import { copyContent, elementAround, inCodeBlock, parseMarkup } from '../markup'
-import { razorToHtml, startAttribute } from '../razorHtml'
+import { componentTag, copyContent, elementAround, inCodeBlock } from '../markup'
+import { componentAttribute, razorToHtml, startAttribute } from '../razorHtml'
 import { rpc } from '../rpc'
 import { parseStyles, ruleHeaders, selectorAt, withoutStates, type Styles } from '../styles'
 import { closeContextMenu, showContextMenu, type MenuItem } from './contextMenu'
+import { icons } from './icons'
 import { askText } from './inputDialog'
 import { setStatus } from './status'
-import type { ElementUsage, Stylesheet } from '../../../shared/protocol'
+import { activeTab, addPage, lastActiveFile, type Page } from './tabs'
+import type { ElementUsage, RazorComponent, Stylesheet } from '../../../shared/protocol'
 
-// The right half of the editor while a Razor, HTML or CSS file is in front: the page as it looks with the project's CSS,
-// following what is typed. What the cursor is in is outlined, and a click on the page goes to the tag.
+// A tab with the page of the Razor, HTML or CSS file you were in last, as it looks with the project's CSS. What the
+// cursor was in is outlined, and a click on the page goes to the tag.
 
+const previewId = 'ide:preview'
 const pane = document.getElementById('preview')!
 const bar = document.createElement('div')
 bar.className = 'preview-bar'
+const fileLabel = document.createElement('span')
+fileLabel.className = 'file'
 const viewPicker = document.createElement('select')
 viewPicker.title = 'Size of the screen the page is shown on'
 const zoomOut = barButton('\u2212', 'Zoom out (Ctrl+scroll)')
@@ -54,16 +60,48 @@ let zoom: number | null = null
 let scale = 1
 const zoomSteps = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4]
 
+// The tab comes with the first file it can show, until it is closed. Alt+P brings it back.
 let enabled = localStorage.getItem('preview') !== 'off'
+const tab: Page = {
+  title: 'Preview',
+  icon: icons.preview,
+  element: pane,
+  onShow: () => schedule(0),
+  onClose: () => setEnabled(false)
+}
 let timer: number | undefined
 let request = 0
 
 // The markup file on the page. It stays there while its stylesheet is in front.
-let shown: { path: string; text: string; sheets: Stylesheet[]; styles: Styles } | null = null
+let shown: {
+  path: string
+  text: string
+  html: string
+  components: Map<string, RazorComponent>
+  page: RazorPage
+  sheets: Stylesheet[]
+  styles: Styles
+} | null = null
 let lastMarkup: string | null = null
+// The page a component was opened from with a click: that stays the page while you are in the component.
+let openedFrom: string | null = null
 
-export function initPreviewPane() {
-  bar.append(zoomOut, zoomLevel, zoomIn, viewPicker)
+// Per file, the branch of each @if with an else that the cursor was in last.
+const branches = new Map<string, Map<number, number>>()
+
+const previewLanguages = ['razor', 'html', 'css']
+
+// In the corner of a file the preview can show.
+const openButton = document.createElement('button')
+openButton.className = 'icon-button open-preview'
+openButton.title = 'Show in the preview'
+openButton.innerHTML = icons.preview
+openButton.hidden = true
+openButton.onmousedown = (event) => event.preventDefault()
+openButton.onclick = openPreview
+
+export function initPreview() {
+  bar.append(fileLabel, zoomOut, zoomLevel, zoomIn, viewPicker)
   stage.append(frame, message)
   pane.append(bar, stage)
   fillViewPicker()
@@ -76,22 +114,42 @@ export function initPreviewPane() {
   loaded.then(listen)
   new ResizeObserver(fit).observe(stage)
 
-  editor.onDidChangeModel(() => {
-    forgetFiles()
-    schedule(0)
+  editor.addOverlayWidget({
+    getId: () => 'ide.openPreview',
+    getDomNode: () => openButton,
+    getPosition: () => ({ preference: monaco.editor.OverlayWidgetPositionPreference.TOP_RIGHT_CORNER })
   })
-  editor.onDidChangeCursorPosition(() => schedule(60))
-  editor.onDidChangeModelContent(() => schedule(120))
+  editor.onDidChangeModel(() => {
+    const language = editor.getModel()?.getLanguageId()
+    openButton.hidden = !language || !previewLanguages.includes(language)
+    // Every file is closed, or another workspace was opened.
+    if (!language) lastMarkup = openedFrom = null
+    else if (enabled && previewLanguages.includes(language)) addPage(previewId, tab)
+  })
   // Files can have changed in another program.
-  window.addEventListener('focus', forgetFiles)
-  schedule(0)
+  window.addEventListener('focus', () => schedule(0))
 }
 
+export function isPreview(id: string) {
+  return id === previewId
+}
+
+export async function openPreview() {
+  setEnabled(true)
+  addPage(previewId, tab)
+  await openPage(previewId)
+}
+
+// To the preview, and from there back to the file.
 export function togglePreview() {
-  enabled = !enabled
-  localStorage.setItem('preview', enabled ? 'on' : 'off')
-  setStatus(`Preview ${enabled ? 'on' : 'off'}`)
-  schedule(0)
+  const file = lastActiveFile()
+  if (activeTab() !== previewId) openPreview()
+  else if (file) openDocument(file)
+}
+
+function setEnabled(value: boolean) {
+  enabled = value
+  localStorage.setItem('preview', value ? 'on' : 'off')
 }
 
 function schedule(delay: number) {
@@ -100,53 +158,92 @@ function schedule(delay: number) {
 }
 
 async function update() {
+  if (activeTab() !== previewId) return
   const current = ++request
+  forgetFiles()
+  // The file behind the tab.
   const model = editor.getModel()
-  const path = model && pathOf(model.uri)
-  const language = model?.getLanguageId()
-  const isCss = language === 'css'
-  const visible = enabled && !!path && (isCss || language === 'razor' || language === 'html')
-  pane.classList.toggle('collapsed', !visible)
-  if (!visible) return
-
+  const path = (model && pathOf(model.uri)) ?? ''
+  const isCss = model?.getLanguageId() === 'css'
   const position = editor.getPosition()
-  const offset = position ? model!.getOffsetAt(position) : 0
-  const ownText = model!.getValue()
+  const offset = model && position ? model.getOffsetAt(position) : 0
+  const ownText = model?.getValue() ?? ''
   const selector = isCss ? selectorAt(ownText, offset) : null
 
-  const markupPath = isCss ? await markupFor(path, selector) : path
+  const markupPath = isCss ? await markupFor(path, selector) : pageFor(path, model?.getLanguageId())
   if (current !== request) return
   message.hidden = markupPath !== null
-  message.textContent = 'No Razor or HTML file uses this stylesheet yet.'
+  message.textContent = isCss ? 'No Razor or HTML file uses this stylesheet yet.' : 'Open a Razor or HTML file to see it here.'
+  fileLabel.textContent = markupPath && fileName(markupPath)
+  fileLabel.title = markupPath ?? ''
   if (!markupPath) return
 
   const text = markupPath === path ? ownText : await textOf(markupPath)
-  let sheets = await stylesheetsFor(markupPath)
+  const isOwn = markupPath === path
+  // In a component on the page, its own branches follow the cursor.
+  if (!isOwn && !isCss && /\.razor$/i.test(path)) toHtml(path, ownText, offset)
+  const html = toHtml(markupPath, text, isCss ? hiddenClass(markupPath, text, selector) : isOwn ? offset : -1)
+  const components = html.includes(`${componentAttribute}=`) ? await componentsFor(markupPath) : noComponents
+  const isSame = shown?.path === markupPath && shown.html === html && shown.components === components
+  const filled = isSame ? shown!.page : fillComponents(markupPath, text, html, components, (file) => branches.get(file))
+
+  let sheets = [...(await stylesheetsFor(markupPath)), ...filled.sheets]
   if (isCss) {
     const own = { path, text: ownText }
     sheets = sheets.some((s) => samePath(s.path, path)) ? sheets.map((s) => (samePath(s.path, path) ? own : s)) : [...sheets, own]
   }
   const styles = parseStyles(sheets, text)
-  if (shown?.path !== markupPath || shown.text !== text || shown.styles !== styles) {
+  if (!isSame || shown!.styles !== styles) {
     const css = await Promise.all(styles.sheets.map(({ path: from, sheet }) => cssText(sheet, from.startsWith('<style>') ? markupPath : from)))
     const page = await loaded
-    const body = await buildBody(page, markupPath, text)
+    const body = await buildBody(page, filled)
     if (current !== request) return
     draw(page, css, body, shown?.path === markupPath)
-    shown = { path: markupPath, text, sheets, styles }
+    shown = { path: markupPath, text, html, components, page: filled, sheets, styles }
+    findOverlays(page)
     fit()
   }
   lastMarkup = markupPath
-  outline(isCss ? elementsOf(selector) : elementsAt(text, offset))
+  if (current !== request) return
+  const number = filled.files.findIndex((file) => samePath(file.path, path))
+  const elements = isCss ? elementsOf(selector) : number < 0 ? [] : elementsAt(ownText, offset, number)
+  showOverlaysWith(elements)
+  outline(elements.flatMap(withBox))
+}
+
+// For a file that is not a stylesheet. Code-behind goes with its markup, and other files leave the page as it is.
+function pageFor(path: string, language?: string) {
+  const markup = path.replace(/(\.(?:razor|cshtml))\.cs$/i, '$1')
+  if (markup === path && language !== 'razor' && language !== 'html') return lastMarkup
+
+  if (openedFrom && shown?.path === openedFrom && shown.page.files.some((file) => samePath(file.path, markup))) return openedFrom
+  openedFrom = null
+  return markup
+}
+
+function toHtml(path: string, text: string, cursor: number) {
+  let chosen = branches.get(path)
+  if (!chosen) branches.set(path, (chosen = new Map()))
+  return razorToHtml(text, { cursor, branches: chosen, componentsAsTemplates: true })
+}
+
+// For a selector that is about nothing on the page, where its class is in the file: in another branch of an @if. -1
+// when the page can stay as it is.
+function hiddenClass(path: string, text: string, selector: string | null) {
+  const classes = [...(selector ?? '').matchAll(/\.([\w-]+)/g)].map((match) => match[1])
+  const name = classes.at(-1)
+  if (!name || (shown?.path === path && shown.text === text && elementsOf(selector).length)) return -1
+  return [...text.matchAll(/\bclass\s*=\s*"([^"]*)"/gi)].find((match) => match[1].split(/\s+/).includes(name))?.index ?? -1
 }
 
 function samePath(a: string, b: string) {
   return a.toLowerCase() === b.toLowerCase()
 }
 
-// For a stylesheet: the file it belongs to, the one that was on the page when that has the class the cursor is in, or
-// else one that does.
+// For a stylesheet: the page that was there when the rule the cursor is in is about something on it, the file the
+// stylesheet belongs to, or else a file with the class.
 async function markupFor(path: string, selector: string | null) {
+  if (lastMarkup && shown?.path === lastMarkup && elementsOf(selector).length) return lastMarkup
   if (/\.(razor|cshtml)\.css$/i.test(path)) return path.slice(0, -'.css'.length)
 
   const classes = [...(selector ?? '').matchAll(/\.([\w-]+)/g)].map((match) => match[1])
@@ -164,15 +261,18 @@ async function textOf(path: string) {
   return monaco.editor.getModel(monaco.Uri.file(path))?.getValue() ?? rpc('getDocumentText', { path }).catch(() => '')
 }
 
-// What is asked of the server once per time a file comes in front.
+// What is asked of the server once per time the page is drawn.
 let usages: Promise<ElementUsage[]> | null = null
 let stylesheets: { path: string; sheets: Promise<Stylesheet[]> } | null = null
 let assets = new Map<string, Promise<string | null>>()
+let components: { path: string; byName: Promise<Map<string, RazorComponent>> } | null = null
+const noComponents = new Map<string, RazorComponent>()
 let cssTexts = new WeakMap<CSSStyleSheet, Promise<string>>()
 
 function forgetFiles() {
   usages = null
   stylesheets = null
+  components = null
   assets = new Map()
   cssTexts = new WeakMap()
 }
@@ -180,6 +280,16 @@ function forgetFiles() {
 function stylesheetsFor(path: string) {
   if (stylesheets?.path !== path) stylesheets = { path, sheets: flushSync().then(() => rpc('getStylesheets', { path })) }
   return stylesheets.sheets
+}
+
+function componentsFor(path: string) {
+  if (components?.path !== path) {
+    const byName = flushSync()
+      .then(() => rpc('getComponents', { path }))
+      .then((found) => new Map(found.map((component) => [component.name, component])))
+    components = { path, byName }
+  }
+  return components.byName
 }
 
 function asset(from: string, url: string) {
@@ -215,8 +325,17 @@ async function withAssets(css: string, from: string) {
 
 const sourceAttribute = 'data-ide-src'
 
-async function buildBody(page: Document, path: string, text: string) {
-  const source = parseMarkup(razorToHtml(text))
+// See RazorPage.files.
+function fileNumber(element: Element) {
+  const [first, second] = (element.getAttribute(startAttribute) ?? '').split(':')
+  return second === undefined ? 0 : Number(first)
+}
+
+function tagOf(element: Element, page: RazorPage) {
+  return { ...page.files[fileNumber(element)], start: Number(element.getAttribute(startAttribute)!.split(':').pop()) }
+}
+
+async function buildBody(page: Document, { source, files }: RazorPage) {
   const attributesOf = (element: Element) => {
     const attributes = copiedAttributes(element)
     const start = element.getAttribute(startAttribute)
@@ -235,6 +354,7 @@ async function buildBody(page: Document, path: string, text: string) {
   copyContent(source.body, body, attributesOf, { left: maxElements })
   await Promise.all(
     [...body.querySelectorAll(`img[${sourceAttribute}]`)].map(async (image) => {
+      const { path } = files[fileNumber(image)]
       const data = await asset(path, image.getAttribute(sourceAttribute)!)
       if (data) image.setAttribute('src', data)
     })
@@ -243,6 +363,7 @@ async function buildBody(page: Document, path: string, text: string) {
 }
 
 const outlineCss = `
+[data-ide-overlay] { display: none !important; }
 [data-ide-hover] { outline: 1px dashed #5c9fd6 !important; outline-offset: -1px !important; }
 [data-ide-active] { outline: 2px solid #2f65ca !important; outline-offset: -2px !important; }
 [${startAttribute}] { cursor: pointer !important; }
@@ -478,12 +599,13 @@ function place(width: number, height: number) {
   frame.style.transform = `scale(${scale})`
 }
 
-function elementsAt(text: string, offset: number): Element[] {
+// file: see RazorPage.files.
+function elementsAt(text: string, offset: number, file: number): Element[] {
   if (inCodeBlock(text.slice(0, offset))) return []
   const page = frame.contentDocument!
   for (let element = elementAround(text, offset); element; element = element.parent) {
-    const found = page.querySelector(`[${startAttribute}="${element.start}"]`)
-    if (found) return withBox(found)
+    const found = page.querySelector(`[${startAttribute}="${file ? `${file}:` : ''}${element.start}"]`)
+    if (found) return [found]
   }
   return []
 }
@@ -501,6 +623,35 @@ function elementsOf(selector: string | null) {
   } catch {
     return []
   }
+}
+
+// Something like an open modal lies over the whole page, so it only shows when the cursor is in it, or when there is
+// nothing else on the page.
+let overlays: Element[] = []
+
+function findOverlays(page: Document) {
+  const pageWindow = page.defaultView!
+  overlays = [...page.body.querySelectorAll('*')].filter((element) => {
+    if (pageWindow.getComputedStyle(element).position !== 'fixed') return false
+    const { width, height } = element.getBoundingClientRect()
+    return width * height > (pageWindow.innerWidth * pageWindow.innerHeight) / 2
+  })
+  if (!overlays.length) return
+  for (const overlay of overlays) overlay.setAttribute('data-ide-overlay', '')
+  if (contentBox(page)) return
+  for (const overlay of overlays) overlay.removeAttribute('data-ide-overlay')
+  overlays = []
+}
+
+function showOverlaysWith(elements: Element[]) {
+  let changed = false
+  for (const overlay of overlays) {
+    const isWanted = elements.some((element) => overlay.contains(element) || (element.localName === componentTag && element.contains(overlay)))
+    if (overlay.hasAttribute('data-ide-overlay') !== isWanted) continue
+    overlay.toggleAttribute('data-ide-overlay', !isWanted)
+    changed = true
+  }
+  if (changed) fit()
 }
 
 function outline(elements: Element[]) {
@@ -522,14 +673,18 @@ function outline(elements: Element[]) {
   if (top > stage.scrollTop + stage.clientHeight || top + box.height * scale < stage.scrollTop) stage.scrollTop = top - 20
 }
 
+function goToTag({ path, start }: { path: string; start: number }) {
+  openedFrom = shown && path !== shown.path ? shown.path : null
+  openDocument(path, start + 1)
+}
+
 const maxRules = 12
 
 // Right-click: to the tag, or to one of the CSS rules for the element. The ones that count most are on top: for a class
 // or id before those for any element of its kind, and later ones before earlier ones.
 function menuFor(element: Element): MenuItem[] {
   if (!shown) return []
-  const { path, text, sheets } = shown
-  const start = Number(element.getAttribute(startAttribute))
+  const { path, text, sheets, page } = shown
   const styleBlocks = [...text.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)].map((match) => ({ path, text: match[2], from: match.index + match[1].length }))
 
   const rules = [...sheets.map((sheet) => ({ ...sheet, from: 0 })), ...styleBlocks]
@@ -545,9 +700,15 @@ function menuFor(element: Element): MenuItem[] {
   const css: MenuItem[] = sorted
     .slice(0, maxRules)
     .map((rule) => ({ label: `${shorten(rule.selector)}   ${fileName(rule.path)}:${rule.line}`, run: () => openDocument(rule.path, rule.offset) }))
-  const tag = /^<[^\s>/]+(?:\s+class\s*=\s*"[^"]*")?/.exec(text.slice(start))?.[0] ?? '<'
+  // Inside a component: its own tag, and then the tags of the components it is in.
+  const tags = [element]
+  for (let outer = element.closest(componentTag); outer; outer = outer.parentElement?.closest(componentTag) ?? null) if (outer !== element) tags.push(outer)
   return [
-    { label: `${shorten(tag)}>   ${fileName(path)}:${lineOf(text, start)}`, run: () => openDocument(path, start + 1) },
+    ...tags.slice(0, 4).map((tagged) => {
+      const { path: file, text: source, start } = tagOf(tagged, page)
+      const tag = /^<[^\s>/]+(?:\s+class\s*=\s*"[^"]*")?/.exec(source.slice(start))?.[0] ?? '<'
+      return { label: `${shorten(tag)}>   ${fileName(file)}:${lineOf(source, start)}`, run: () => goToTag({ path: file, start }) }
+    }),
     'separator',
     ...(css.length ? css : [{ label: 'No CSS rules for this element', run: () => {}, disabled: true }])
   ]
@@ -603,7 +764,8 @@ function listen(page: Document) {
   page.addEventListener('click', (event) => {
     event.preventDefault()
     const element = tagAt(event)
-    if (element && shown) openDocument(shown.path, Number(element.getAttribute(startAttribute)) + 1)
+    if (!element || !shown) return
+    goToTag(tagOf(element, shown.page))
   })
   page.addEventListener('mouseover', (event) => {
     page.querySelector('[data-ide-hover]')?.removeAttribute('data-ide-hover')

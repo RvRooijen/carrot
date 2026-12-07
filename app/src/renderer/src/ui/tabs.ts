@@ -2,8 +2,20 @@ import { editor, monaco } from '../editor'
 import { showContextMenu } from './contextMenu'
 import { fileIcon, icons } from './icons'
 
+// A tab that is not a file. Its element stays where it is in the document, as an iframe that is moved loads again.
+export interface Page {
+  title: string
+  icon: string
+  element: HTMLElement
+  onShow: () => void
+  // Closed by the person, not because another workspace was opened.
+  onClose: () => void
+}
+
 interface Tab {
+  // For a page, its id.
   path: string
+  page?: Page
   // Opened with a single click in the explorer: the next one takes its place, until it is kept.
   preview?: boolean
   viewState: monaco.editor.ICodeEditorViewState | null
@@ -19,8 +31,11 @@ export interface TabEvents {
 }
 
 const element = document.getElementById('tabs')!
+const editorArea = document.getElementById('editor-area')!
 const tabs: Tab[] = []
 let active: string | null = null
+// The file in the editor, also while a page is in front of it.
+let lastFile: string | null = null
 let events: TabEvents = { onActivate: () => {}, onClose: () => {}, onReorder: () => {} }
 
 export function initTabs(handlers: TabEvents) {
@@ -33,8 +48,43 @@ export function initTabs(handlers: TabEvents) {
   })
 }
 
+// Only the files.
 export function openPaths() {
-  return tabs.map((t) => t.path)
+  return tabs.filter((t) => !t.page).map((t) => t.path)
+}
+
+export function isPageActive() {
+  return tabs.some((t) => t.path === active && t.page)
+}
+
+export function lastActiveFile() {
+  return lastFile
+}
+
+// Pages come first, without switching to it.
+export function addPage(id: string, page: Page) {
+  if (tabs.some((t) => t.path === id)) return
+  tabs.unshift({ path: id, page, viewState: null, savedVersion: 0 })
+  render()
+}
+
+// The editor keeps its file, out of sight.
+export function showPage(id: string) {
+  const tab = tabs.find((t) => t.path === id)
+  if (!tab?.page || active === id) return
+  leave()
+  active = id
+  editorArea.classList.add('page-open')
+  tab.page.element.classList.remove('collapsed')
+  render()
+  tab.page.onShow()
+}
+
+function hidePages() {
+  if (!editorArea.classList.contains('page-open')) return
+  editorArea.classList.remove('page-open')
+  for (const tab of tabs) tab.page?.element.classList.add('collapsed')
+  editor.layout()
 }
 
 export function activeTab() {
@@ -44,7 +94,7 @@ export function activeTab() {
 // The file you leave keeps where you were.
 function leave() {
   const current = tabs.find((t) => t.path === active)
-  if (current) current.viewState = editor.saveViewState()
+  if (current && !current.page) current.viewState = editor.saveViewState()
 }
 
 // Shows the model of the path in the editor, adding a tab for it when there is none. preview true opens it in
@@ -56,6 +106,7 @@ export function showTab(path: string, model: monaco.editor.ITextModel, preview?:
   if (active === path && editor.getModel() === model) return render()
 
   leave()
+  hidePages()
 
   let tab = existing
   if (!tab) {
@@ -68,6 +119,7 @@ export function showTab(path: string, model: monaco.editor.ITextModel, preview?:
   editor.setModel(model)
   if (tab.viewState) editor.restoreViewState(tab.viewState)
   active = path
+  lastFile = path
   render()
 }
 
@@ -82,22 +134,30 @@ export function closeTab(path: string) {
   const index = tabs.findIndex((t) => t.path === path)
   if (index < 0) return
 
-  tabs.splice(index, 1)
+  const [closed] = tabs.splice(index, 1)
+  if (path === lastFile) lastFile = null
   // The model is kept, so unsaved changes are still there when the file is opened again.
   if (active === path) {
     active = null
-    const next = tabs[index] ?? tabs[index - 1]
+    if (closed.page) {
+      closed.page.element.classList.add('collapsed')
+      hidePages()
+    }
+    const next = (closed.page && tabs.find((t) => t.path === lastFile)) ?? tabs[index] ?? tabs[index - 1]
     if (next) events.onActivate(next.path)
     else editor.setModel(null)
   }
+  closed.page?.onClose()
   events.onClose(path)
   render()
 }
 
 // Another workspace: every tab goes, without opening a next one.
 export function closeAllTabs() {
+  hidePages()
   tabs.splice(0)
   active = null
+  lastFile = null
   editor.setModel(null)
   render()
 }
@@ -126,14 +186,14 @@ export function markSaved(path: string) {
 function render() {
   element.replaceChildren(
     ...tabs.map((tab) => {
-      const name = tab.path.split(/[\\/]/).pop()!
-      const model = monaco.editor.getModel(monaco.Uri.file(tab.path))
+      const name = tab.page?.title ?? tab.path.split(/[\\/]/).pop()!
+      const model = tab.page ? null : monaco.editor.getModel(monaco.Uri.file(tab.path))
       const dirty = model !== null && model.getAlternativeVersionId() !== tab.savedVersion
 
       const item = document.createElement('div')
       item.className = `tab${tab.path === active ? ' active' : ''}${dirty ? ' dirty' : ''}${tab.preview ? ' preview' : ''}`
-      item.title = tab.path
-      item.innerHTML = `<span class="icon">${fileIcon(name)}</span><span class="label"></span><span class="close">${icons.close}</span>`
+      item.title = tab.page?.title ?? tab.path
+      item.innerHTML = `<span class="icon">${tab.page?.icon ?? fileIcon(name)}</span><span class="label"></span><span class="close">${icons.close}</span>`
       item.querySelector('.label')!.textContent = dirty ? `${name} •` : name
 
       item.onmousedown = (e) => {
@@ -224,14 +284,16 @@ function middle(tab: HTMLElement) {
 
 function showTabMenu(path: string, x: number, y: number) {
   const index = tabs.findIndex((t) => t.path === path)
-  const others = tabs.filter((t) => t.path !== path).map((t) => t.path)
-  const left = tabs.slice(0, index).map((t) => t.path)
-  const right = tabs.slice(index + 1).map((t) => t.path)
+  // A page only closes by itself.
+  const files = (some: Tab[]) => some.filter((t) => !t.page).map((t) => t.path)
+  const others = files(tabs.filter((t) => t.path !== path))
+  const left = files(tabs.slice(0, index))
+  const right = files(tabs.slice(index + 1))
 
   showContextMenu(x, y, [
     { label: 'Close', run: () => closeTab(path) },
     { label: 'Close others', run: () => closeKeeping(path, others), disabled: others.length === 0 },
-    { label: 'Close all', run: () => [...tabs].reverse().forEach((t) => closeTab(t.path)) },
+    { label: 'Close all', run: () => files(tabs).reverse().forEach(closeTab) },
     'separator',
     { label: 'Close all to the left', run: () => closeKeeping(path, left), disabled: left.length === 0 },
     { label: 'Close all to the right', run: () => closeKeeping(path, right), disabled: right.length === 0 }

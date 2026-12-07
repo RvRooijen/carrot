@@ -217,6 +217,14 @@ export interface Stylesheet {
   text: string
 }
 
+// styles: the .razor.css beside it.
+export interface RazorComponent {
+  name: string
+  path: string
+  text: string
+  styles: string | null
+}
+
 // An element with classes as it is used in the project; path and offset are where that is first.
 export interface ElementUsage {
   tag: string
@@ -306,6 +314,8 @@ export interface ServerApi {
   getStylesheets(req: { path: string }): Stylesheet[]
   // An image or font of the project as a data: url; null when it is not there.
   getAsset(req: { from: string; url: string }): string | null
+  // The components a Razor file can use, as far as their source is in the solution.
+  getComponents(req: { path: string }): RazorComponent[]
   // Most used first.
   getMarkupElements(req: { path: string }): ElementUsage[]
   getTemplateContext(req: { path: string; offset: number }): { context: TemplateContextKind; typeName: string | null }

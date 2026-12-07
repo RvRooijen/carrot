@@ -10,7 +10,7 @@ import { registerTemplateTab } from './commands/templates'
 import { registerKeybindings } from './commands/keybindings'
 import { interceptCtrlClick, registerNavigation } from './commands/navigation'
 import { initDocuments, openDocument, saveAll, tabClosed } from './documents'
-import { initPreviewPane } from './ui/previewPane'
+import { initPreview, isPreview, openPreview } from './ui/previewTab'
 import { initProblems } from './ui/problems'
 import { initSidebar } from './ui/sidebar'
 import { initMainMenu } from './ui/mainMenu'
@@ -25,7 +25,7 @@ import './symbolStatus'
 
 initDocuments({ onOpened: saveTabs })
 initSidebar({ onOpen: (path, preview) => openDocument(path, undefined, preview), onContextMenu: showExplorerMenu })
-initTabs({ onActivate: (path) => openDocument(path), onClose: tabClosed, onReorder: saveTabs })
+initTabs({ onActivate: (path) => (isPreview(path) ? openPreview() : openDocument(path)), onClose: tabClosed, onReorder: saveTabs })
 initProblems((path, offset) => openDocument(path, offset))
 initBuildRun()
 registerKeybindings()
@@ -47,6 +47,6 @@ initMainMenu([
   { label: 'Settings...', run: showSettings }
 ])
 initSplitters()
-initPreviewPane()
+initPreview()
 window.ide.onCloseRequested(dirtyPaths, saveAll)
 openLastWorkspace()

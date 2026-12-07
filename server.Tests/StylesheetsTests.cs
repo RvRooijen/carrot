@@ -84,6 +84,18 @@ public sealed class StylesheetsTests : IDisposable
         Assert.Equal(found ? "data:image/png;base64,cG5n" : null, data);
     }
 
+    [Fact]
+    public async Task Components_come_with_their_own_stylesheet()
+    {
+        Write("_Imports.razor", "@using System");
+        Write("NavRail.razor", "<nav></nav>");
+        Write("NavRail.razor.css", "nav { }");
+
+        var components = await RazorComponents.ForAsync(Workspace(), Write("Page.razor", "<NavRail />"));
+
+        Assert.Equal([("NavRail", "nav { }"), ("Page", null)], components.Select(c => (c.Name, c.Styles)).Order());
+    }
+
     string Write(string name, string text)
     {
         var path = Path.Combine(root, name.Replace('/', Path.DirectorySeparatorChar));

@@ -159,6 +159,8 @@ public record CompletionDetails(string? Documentation, string? InsertText, IRead
 public record Stylesheet(string Path, string Text);
 // Url as it is written in From, a stylesheet or markup file.
 public record AssetRequest(string From, string Url);
+// Styles is the .razor.css beside it.
+public record RazorComponent(string Name, string Path, string Text, string? Styles);
 // Path and Offset are where the tag is used first, as an example of what goes in it.
 public record ElementUsage(string Tag, string Classes, int Count, string Path, int Offset);
 

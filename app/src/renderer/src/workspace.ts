@@ -2,9 +2,10 @@ import { setWorkspace } from './commands/buildRun'
 import { closeAll, openDocument, saveAll } from './documents'
 import { rpc } from './rpc'
 import { scheduleSolutionRefresh } from './ui/problems'
+import { isPreview, openPreview } from './ui/previewTab'
 import { renderSidebar } from './ui/sidebar'
 import { setStatus } from './ui/status'
-import { activeTab, dirtyPaths, openPaths } from './ui/tabs'
+import { activeTab, dirtyPaths, lastActiveFile, openPaths } from './ui/tabs'
 
 let workspaceFolder: string | null = null
 
@@ -47,11 +48,16 @@ async function openWorkspace(folder: string) {
 
 // Open tabs per workspace, restored when it is opened again.
 export function saveTabs() {
-  if (workspaceFolder) localStorage.setItem(`tabs:${workspaceFolder}`, JSON.stringify({ open: openPaths(), active: activeTab() }))
+  if (workspaceFolder) localStorage.setItem(`tabs:${workspaceFolder}`, JSON.stringify({ open: openPaths(), active: activeTab(), file: lastActiveFile() }))
 }
 
 async function restoreTabs(folder: string) {
-  const saved = JSON.parse(localStorage.getItem(`tabs:${folder}`) ?? 'null') as { open: string[]; active: string | null } | null
+  const saved = JSON.parse(localStorage.getItem(`tabs:${folder}`) ?? 'null') as {
+    open: string[]
+    active: string | null
+    // The file in the editor, when the active tab is not a file.
+    file?: string | null
+  } | null
   if (!saved) return
 
   for (const path of saved.open) {
@@ -61,5 +67,7 @@ async function restoreTabs(folder: string) {
       // Gone since last time.
     }
   }
-  if (saved.active && openPaths().includes(saved.active)) await openDocument(saved.active)
+  const file = saved.file ?? saved.active
+  if (file && openPaths().includes(file)) await openDocument(file)
+  if (saved.active && isPreview(saved.active)) await openPreview()
 }

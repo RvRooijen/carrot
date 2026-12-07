@@ -179,35 +179,57 @@ main {
   flex-direction: column;
 }
 
-#editor-row {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-
 #editor {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
 }
 
-/* The page of a Razor or CSS file beside it (ui/previewPane.ts). */
+#editor-area.page-open #editor {
+  display: none;
+}
+
+/* The button in the corner of a file that goes to its preview (ui/previewTab.ts). */
+.monaco-editor .open-preview {
+  margin: 6px 8px 0 0;
+  z-index: 5;
+  background: var(--surface-background);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.monaco-editor .open-preview:hover {
+  background: var(--selected-background);
+}
+
+.monaco-editor .open-preview[hidden] {
+  display: none;
+}
+
+/* The tab with the page of a Razor or CSS file (ui/previewTab.ts). */
 #preview {
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
-  width: 50%;
-  max-width: calc(100% - 250px);
+  flex: 1;
+  min-height: 0;
   background: var(--panel-background);
-  border-left: 1px solid var(--border);
 }
 
 .preview-bar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   gap: 2px;
   flex-shrink: 0;
   padding: 3px 6px;
   border-bottom: 1px solid var(--border);
+}
+
+.preview-bar .file {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .preview-bar button {
@@ -250,8 +272,7 @@ main {
   overflow: auto;
 }
 
-#preview.collapsed,
-#editor-row:has(#preview.collapsed) #preview-splitter {
+#preview.collapsed {
   display: none;
 }
 
@@ -272,7 +293,8 @@ main {
   color: var(--text-muted);
 }
 
-body.resizing-x #preview iframe {
+body.resizing-x #preview iframe,
+body.resizing-y #preview iframe {
   pointer-events: none;
 }
 

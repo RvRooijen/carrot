@@ -16,6 +16,7 @@ export const icons = {
   folder: `<svg viewBox="0 0 16 16"><path d="M1.5 4a1 1 0 011-1h3.5l1.5 1.5h6a1 1 0 011 1V12a1 1 0 01-1 1h-11a1 1 0 01-1-1z" fill="#8f9ba8"/></svg>`,
   folderOpen: `<svg viewBox="0 0 16 16"><path d="M1.5 4a1 1 0 011-1h3.5l1.5 1.5h6a1 1 0 011 1V7H4L1.5 12z" fill="#8f9ba8"/><path d="M4 7h11l-2.5 6h-11z" fill="#aab4bf"/></svg>`,
   csharp: `<svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="2" fill="#7b5fc2"/><text x="8" y="11" text-anchor="middle" font-size="7" font-weight="700" font-family="Segoe UI, sans-serif" fill="#fff">C#</text></svg>`,
+  preview: `<svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="#5c9fd6" stroke-width="1.3"/><path d="M1.5 6h13" stroke="#5c9fd6" stroke-width="1.3"/></svg>`,
   json: text('{}', '#d6b656', 9),
   markdown: text('M↓', '#5c9fd6'),
   xml: text('&lt;&gt;', '#e0884a', 8),

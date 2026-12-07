@@ -57,6 +57,8 @@ public sealed class CompletionEndpoints(WorkspaceState workspace, RazorSource ra
 
     public Task<string?> GetAsset(AssetRequest request) => Assets.DataUrlAsync(workspace, request.From, request.Url);
 
+    public Task<IReadOnlyList<RazorComponent>> GetComponents(DocumentRequest request) => RazorComponents.ForAsync(workspace, request.Path);
+
     public async Task<IReadOnlyList<ElementUsage>> GetMarkupElements(DocumentRequest request)
     {
         try

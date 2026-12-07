@@ -3,7 +3,7 @@ import { rpc } from './rpc'
 import { refreshColors } from './commands/semanticColors'
 import { refreshFile, scheduleSolutionRefresh } from './ui/problems'
 import { markActive } from './ui/sidebar'
-import { activeTab, addTab, closeAllTabs, closeTab, dirtyPaths, isOpen, markSaved, showTab } from './ui/tabs'
+import { activeTab, addTab, closeAllTabs, closeTab, dirtyPaths, isOpen, isPageActive, markSaved, showPage, showTab } from './ui/tabs'
 import { setStatus } from './ui/status'
 
 // The open files: which one is active, and keeping the server's copy of the text in sync with the editor.
@@ -47,6 +47,14 @@ export async function openDocument(path: string, at?: Location, preview?: boolea
   editor.focus()
 }
 
+// A tab that is not a file. No file is active while it shows.
+export async function openPage(id: string) {
+  await flushSync()
+  showPage(id)
+  activePath = null
+  onOpened()
+}
+
 // For another workspace: the tabs close and the models of the old one go, so nothing of it is left.
 export function closeAll() {
   window.clearTimeout(syncTimer)
@@ -64,7 +72,7 @@ export async function openInBackground(path: string) {
 }
 
 export function tabClosed(path: string) {
-  activePath = activeTab()
+  activePath = isPageActive() ? null : activeTab()
   onOpened()
 }
 

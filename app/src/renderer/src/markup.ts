@@ -1,11 +1,9 @@
-import { isVoid, razorToHtml } from './razorHtml'
+import { componentAttribute, isVoid, razorToHtml } from './razorHtml'
 
 // Building a piece of a page from HTML and Razor. What Razor is made into is in razorHtml.ts.
 
 // The browser's parser does not know <Component />, and would put everything after it inside. It also makes names
 // lowercase, so a component's own name is kept in an attribute.
-const componentAttribute = 'data-ide-component'
-
 export function parseMarkup(markup: string) {
   const named = markup.replace(/(?<!\w)<([A-Z][\w.]*)(?=[\s/>])/g, `<$1 ${componentAttribute}="$1"`)
   const closed = named.replace(/<([a-z][\w.-]*)((?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?)\/>/gi, (whole, tag: string, attributes: string) =>
@@ -66,6 +64,10 @@ export function fillWith(element: HTMLElement, text: string | null, example: Ele
   }
 }
 
+// What a component is on the page once it is filled in (components.ts).
+export const componentTag = 'ide-component'
+export const filledAttribute = 'data-ide-filled'
+
 // Components that put their content in the head of the page.
 const inHead = ['pagetitle', 'headcontent']
 
@@ -86,6 +88,20 @@ function showComponent(element: HTMLElement, name: string) {
   element.style.cssText = 'display:inline-block;padding:2px 8px;border:1px dashed #999;border-radius:4px;opacity:0.7'
 }
 
+const svgNamespace = 'http://www.w3.org/2000/svg'
+
+// How an SVG looks is all in its attributes, so those go along. Nothing is run or loaded.
+function copySvg(from: Element, page: Document, attributesOf: Attributes, budget: { left: number }) {
+  const copy = page.createElementNS(svgNamespace, from.localName)
+  for (const { name, value } of from.attributes) {
+    const loads = /href$/.test(name) ? !value.startsWith('#') : name !== 'xmlns' && value.includes('//')
+    if (/^[a-z][\w:-]*$/i.test(name) && !/^on|^data-ide-|^xmlns:/.test(name) && !loads) copy.setAttribute(name, value)
+  }
+  for (const [name, value] of attributesOf(from)) copy.setAttribute(name, value)
+  copyContent(from, copy, attributesOf, budget)
+  return copy
+}
+
 // budget: how many elements it may still become.
 export function copyContent(from: Element, to: Element, attributesOf: Attributes, budget: { left: number }) {
   for (const node of from.childNodes) {
@@ -93,13 +109,19 @@ export function copyContent(from: Element, to: Element, attributesOf: Attributes
       to.append(node.data)
     } else if (node instanceof Element && budget.left > 0) {
       const name = htmlName(node.localName)
-      if (!isPlainName(name) || inHead.includes(name)) continue
+      if (!isPlainName(name) || inHead.includes(node.getAttribute(componentAttribute)?.toLowerCase() ?? name)) continue
       budget.left--
+      if (node.namespaceURI === svgNamespace) {
+        to.append(copySvg(node, to.ownerDocument, attributesOf, budget))
+        continue
+      }
       const copy = to.ownerDocument.createElement(name)
       for (const [attribute, value] of attributesOf(node)) copy.setAttribute(attribute, value)
       addWhatItNeeds(copy)
       copyContent(node, copy, attributesOf, budget)
-      if (String(copy) === '[object HTMLUnknownElement]') showComponent(copy, node.getAttribute(componentAttribute) ?? name)
+      // One that is filled in and still empty shows nothing for real.
+      if (node.hasAttribute(filledAttribute)) copy.style.display = 'contents'
+      else if (String(copy) === '[object HTMLUnknownElement]' || name === componentTag) showComponent(copy, node.getAttribute(componentAttribute) ?? name)
       to.append(copy)
     }
   }
@@ -148,7 +170,7 @@ export function elementAround(text: string, offset: number) {
       close(open.pop()!, end)
     } else if (opening) {
       const element: MarkupElement = { tag: opening, start: match.index, openEnd: end, end, parent: open.at(-1) ?? null }
-      if (attributes.trimEnd().endsWith('/') || isVoid(opening.toLowerCase())) close(element, end)
+      if (attributes.trimEnd().endsWith('/') || isVoid(opening)) close(element, end)
       else open.push(element)
     }
   }

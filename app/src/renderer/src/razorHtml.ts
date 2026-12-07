@@ -1,8 +1,25 @@
-// Makes plain HTML of Razor, to look at without running anything. Code is left out, what is in an @if or @foreach is
-// there once, and an expression is its name: @order.Customer.Name becomes Name. Every tag gets where it starts in the
-// text as data-ide-start, so an element on the page can be found back in the file.
+// Makes plain HTML of Razor, to look at without running anything. Code is left out, what is in a @foreach is there
+// once, of an @if with an else or a @switch there is one branch, and an expression is its name: @order.Customer.Name becomes Name.
+// Every tag gets where it starts in the text as data-ide-start, so an element on the page can be found back in the file.
 
 export const startAttribute = 'data-ide-start'
+export const componentAttribute = 'data-ide-component'
+export const slotAttribute = 'data-ide-slot'
+
+export interface RazorOptions {
+  // In front of every data-ide-start, to tell files apart.
+  prefix?: string
+  // Which branch of each @if and @switch to show, by its number in the file. When it is not in here that is the last one
+  // of an @if, and of a @switch the case for the parameter or else the first. The branches around the cursor are put in it.
+  branches?: Map<number, number>
+  cursor?: number
+  // Components become a <template>, which can be anywhere in HTML, also between the rows of a table.
+  componentsAsTemplates?: boolean
+  // The text for an expression that is just a name, like a parameter of a component. null: its name.
+  parameter?: (name: string) => string | null
+  // Whether such an expression is content given to the component. It becomes a <template> with data-ide-slot.
+  isSlot?: (name: string) => boolean
+}
 
 const voidTags = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']
 
@@ -15,7 +32,10 @@ const flowStart = /(?:(?:if|foreach|for|while|switch|using|lock)\s*\(|await\s+(?
 const flowWord = /(?:else\s+if|if|await\s+foreach|await\s+using|foreach|for|while|switch|using|lock|else|try|catch|finally|do)\b/y
 const booleans = ['disabled', 'checked', 'readonly', 'required', 'selected', 'open', 'hidden', 'multiple']
 
-export function razorToHtml(text: string) {
+export function razorToHtml(text: string, options: RazorOptions = {}) {
+  const { prefix = '', branches = new Map<number, number>(), cursor = -1, componentsAsTemplates = false } = options
+  let chains = 0
+
   const at = (pattern: RegExp, index: number) => {
     pattern.lastIndex = index
     return pattern.exec(text)
@@ -56,7 +76,7 @@ export function razorToHtml(text: string) {
 
   // An expression after the @ at index, with the name to show for it.
   function expression(index: number) {
-    if (text[index + 1] === '(') return { name: '...', end: skipBlock(index + 1, true) }
+    if (text[index + 1] === '(') return { name: '...', isName: false, end: skipBlock(index + 1, true) }
     const first = at(/@(?:await\s+)?([a-z_]\w*)/iy, index)
     if (!first) return null
     let name = first[1]
@@ -68,7 +88,7 @@ export function razorToHtml(text: string) {
         // The date says more than the ToString behind it.
         if (text[i] !== '(' || !/^To[A-Z]/.test(member[1])) name = member[1]
       } else if (text[i] === '(' || text[i] === '[') i = skipBlock(i, true)
-      else return { name, end: i }
+      else return { name, isName: name === first[1], end: i }
     }
   }
 
@@ -80,7 +100,12 @@ export function razorToHtml(text: string) {
     let i = quote ? index + 1 : index
     while (i < text.length && (quote ? text[i] !== quote : !/[\s>]/.test(text[i]))) {
       const found = text[i] === '@' && text[i + 1] !== '@' && !isWord(i - 1) ? expression(i) : null
-      if (found) {
+      const known = found?.isName ? (options.parameter?.(found.name) ?? null) : null
+      if (found && known !== null) {
+        value += known
+        names += known
+        i = found.end
+      } else if (found) {
         dynamic = true
         names += found.name
         i = found.end
@@ -107,14 +132,19 @@ export function razorToHtml(text: string) {
 
   function tag(index: number) {
     const name = at(/<([a-z][\w.:-]*)/iy, index)![1]
-    let html = `<${name} ${startAttribute}="${index}"`
+    const isComponent = componentsAsTemplates && /^[A-Z]/.test(name)
+    const htmlName = isComponent ? (name === 'NavLink' ? 'a' : 'template') : name
+    let html = `<${htmlName} ${startAttribute}="${prefix}${index}"${isComponent ? ` ${componentAttribute}="${name}"` : ''}`
     let i = index + 1 + name.length
     while (i < text.length) {
       if (/\s/.test(text[i])) i++
-      else if (text[i] === '>') return { name, html: html + '>', end: i + 1, isOpen: !isVoid(name.toLowerCase()) }
-      else if (text.startsWith('/>', i)) return { name, html: html + ' />', end: i + 2, isOpen: false }
+      else if (text[i] === '>') {
+        // One that is never closed, as it still is being typed, would take in the rest of the page.
+        const isUnclosed = isComponent && !text.includes(`</${name}`, i)
+        return { name, html: html + (isUnclosed ? `></${htmlName}>` : '>'), end: i + 1, isOpen: !isVoid(name) && !isUnclosed }
+      } else if (text.startsWith('/>', i)) return { name, html: html + (isComponent ? `></${htmlName}>` : ' />'), end: i + 2, isOpen: false }
       // A new tag before this one is finished, as it still is being typed.
-      else if (text[i] === '<') return { name, html: html + '>', end: i, isOpen: !isVoid(name.toLowerCase()) }
+      else if (text[i] === '<') return { name, html: html + (isComponent ? `></${htmlName}>` : '>'), end: i, isOpen: !isVoid(name) && !isComponent }
       else if (text.startsWith('@*', i)) i = after('*@', i)
       else if (text.startsWith('@(', i)) i = skipBlock(i + 1, true)
       else {
@@ -131,13 +161,13 @@ export function razorToHtml(text: string) {
         else {
           const { value, names, dynamic, end } = attributeValue(i + equals[0].length)
           i = end
-          if (dynamic && booleans.includes(attribute.toLowerCase())) continue
+          if (booleans.includes(attribute.toLowerCase()) && (dynamic || value.toLowerCase() === 'false')) continue
           const isName = ['class', 'style', 'id', 'src'].includes(attribute.toLowerCase())
           html += ` ${attribute}="${escape(isName ? value : names)}"`
         }
       }
     }
-    return { name, html: html + '>', end: text.length, isOpen: false }
+    return { name, html: html + (isComponent ? `></${htmlName}>` : '>'), end: text.length, isOpen: false }
   }
 
   // Comments, scripts and styles.
@@ -170,23 +200,69 @@ export function razorToHtml(text: string) {
     return end
   }
 
-  // An if, foreach, ... with what belongs to it, like its else.
+  // The one case of a switch that is shown. open is its {, value what it is on when that is known.
+  function switchCase(open: number, close: number, value: string | null) {
+    const chain = chains++
+    const cases: { labels: string[]; start: number }[] = []
+    for (let i = open + 1; i < close; ) {
+      const hidden = skipHidden(i)
+      const label = isWord(i - 1) ? null : at(/(?:case\s+((?:"[^"]*"|[^:"])*?)|default)\s*:/y, i)
+      if (hidden !== null) i = hidden
+      else if (label) {
+        const previous = cases.at(-1)
+        // case "a": case "b": are one.
+        if (previous && !text.slice(previous.start, i).trim()) previous.labels.push(label[1] ?? '')
+        else cases.push({ labels: [label[1] ?? ''], start: i + label[0].length })
+        if (previous === cases.at(-1)) previous!.start = i + label[0].length
+        i += label[0].length
+      } else if (text[i] === '"') i = skipString(i)
+      else if (text[i] === '{') i = skipBlock(i, false)
+      else if (isTagStart(i) && !isWord(i - 1)) i = elementEnd(i, close)
+      else i++
+    }
+
+    const html = cases.map(({ start }, index) => {
+      const end = index + 1 < cases.length ? cases[index + 1].start : close
+      if (start <= cursor && cursor < end) branches.set(chain, index)
+      return code(start, end)
+    })
+    const known = value === null ? -1 : cases.findIndex(({ labels }) => labels.some((label) => label.replace(/^"|"$/g, '').split('.').pop() === value.split('.').pop()))
+    const other = value === null ? 0 : cases.findIndex(({ labels }) => labels.includes(''))
+    return html[known >= 0 ? known : (branches.get(chain) ?? other)] ?? ''
+  }
+
+  // An if, foreach, ... with what belongs to it, like its else. Of those that exclude each other one is shown.
   function flow(index: number) {
-    let html = ''
+    const parts: string[] = []
+    const isChain = at(/if\b/y, index) !== null
+    const chain = isChain ? chains++ : -1
+    const finish = (end: number) => {
+      if (parts.length === 0) return { html: '', end }
+      // What is in a catch or finally is not what it normally looks like.
+      if (!isChain) return { html: parts[0], end }
+      return { html: parts[branches.get(chain) ?? parts.length - 1] ?? parts.at(-1)!, end }
+    }
+
     let i = index
     for (;;) {
+      const start = i
       const word = at(flowWord, i)
-      if (!word) return { html, end: i }
+      if (!word) return finish(i)
       i += word[0].length
       i += at(/\s*/y, i)![0].length
+      const condition = i
       if (text[i] === '(') i = skipBlock(i, true)
+      const on = text.slice(condition + 1, i - 1).trim()
       i += at(/\s*/y, i)![0].length
-      if (text[i] !== '{') return { html, end: i }
+      if (text[i] !== '{') return finish(i)
       const end = skipBlock(i, false)
-      html += code(i + 1, end - 1)
+      if (word[0] === 'switch') return { html: switchCase(i, end - 1, options.parameter?.(on) ?? null), end }
+      parts.push(code(i + 1, end - 1))
+      // The @ is in front of the first one.
+      if (isChain && (parts.length === 1 ? start - 1 : start) <= cursor && cursor <= end) branches.set(chain, parts.length - 1)
       i = end
       const more = at(/\s*(?=(?:else|catch|finally)\b)/y, i)
-      if (!more) return { html, end: i }
+      if (!more) return finish(i)
       i += more[0].length
     }
   }
@@ -213,6 +289,10 @@ export function razorToHtml(text: string) {
         const found = flow(text[i] === '@' ? i + 1 : i)
         html += found.html
         i = found.end
+      } else if (text[i] === '@' && !isWord(i - 1) && expression(i)) {
+        const end = expression(i)!.end
+        html += markup(i, end)
+        i = end
       } else i++
     }
     return html
@@ -228,6 +308,10 @@ export function razorToHtml(text: string) {
         const found = tag(i)
         html += found.html
         i = found.end
+      } else if (componentsAsTemplates && at(/<\/[A-Z]/y, i)) {
+        const name = at(/<\/([\w.]+)/y, i)![1]
+        html += name === 'NavLink' ? '</a>' : '</template>'
+        i = after('>', i)
       } else if (text[i] !== '@' || isWord(i - 1)) html += text[i++]
       else if (text[i + 1] === '@') {
         html += '@'
@@ -247,7 +331,11 @@ export function razorToHtml(text: string) {
         } else if (startsLine(i) && at(directive, i + 1)) i += 1 + at(directive, i + 1)![0].length
         else {
           const found = expression(i)
-          html += found ? found.name : '@'
+          // HTML from code, as far as it is known.
+          const raw = at(/@\((?:\(MarkupString\)\s*(\w+)|new MarkupString\((\w+)\))\)/y, i)
+          if (raw) html += options.parameter?.(raw[1] ?? raw[2]) ?? ''
+          else if (found?.isName && options.isSlot?.(found.name)) html += `<template ${slotAttribute}="${found.name}"></template>`
+          else html += found ? escape((found.isName && options.parameter?.(found.name)) || found.name) : '@'
           i = found ? found.end : i + 1
         }
       }
