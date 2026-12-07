@@ -49,6 +49,7 @@ static class App
         services.AddSingleton<SafeDelete>();
         services.AddSingleton<Rename>();
         services.AddSingleton<MoveToFile>();
+        services.AddSingleton<MoveCodeBehind>();
         services.AddSingleton<Integration>();
 
         // The Alt+Enter menu: every registered action, filtered per symbol.

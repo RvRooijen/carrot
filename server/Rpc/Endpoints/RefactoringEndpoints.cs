@@ -12,6 +12,7 @@ public sealed class RefactoringEndpoints(
     SafeDelete safeDelete,
     Rename rename,
     MoveToFile moveToFile,
+    MoveCodeBehind moveCodeBehind,
     Integration integration,
     Proposals proposals,
     UserRequests requests) : IRpcEndpoint
@@ -102,6 +103,23 @@ public sealed class RefactoringEndpoints(
         if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (document, symbol, _))
             return Proposals.Refused("No type at the cursor");
         return await moveToFile.ProposeAsync(document, symbol, CancellationToken.None);
+    }
+
+    public async Task<MultiFileResult> MoveCodeBehind(PositionRequest request)
+    {
+        try
+        {
+            return await moveCodeBehind.RunAsync(request.Path, request.Offset, requests.Next());
+        }
+        catch (OperationCanceledException)
+        {
+            return new MultiFileResult(false, "Cancelled", [], [], [], null);
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return new MultiFileResult(false, e.Message, [], [], [], null);
+        }
     }
 
     public async Task<ChangeProposal> ProposeIntegration(PositionRequest request)

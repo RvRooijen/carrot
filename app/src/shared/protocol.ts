@@ -330,6 +330,8 @@ export interface ServerApi {
   // alsoDelete: unused members to delete along; keep: lines to leave (they break).
   proposeRename(req: { path: string; offset: number; newName: string }): ChangeProposal
   proposeMoveToFile(req: { path: string; offset: number }): ChangeProposal
+  // The @code block of a .razor file to its .razor.cs.
+  moveCodeBehind(req: { path: string; offset: number }): MultiFileResult
   // Claude finds where a new, unused type belongs in the solution and changes that code to use it.
   proposeIntegration(req: { path: string; offset: number }): ChangeProposal
   cancelIntegration(req: Record<string, never>): void

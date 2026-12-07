@@ -12,7 +12,7 @@ import { isOpen } from '../ui/tabs'
 import { showMethodDialog } from '../ui/methodDialog'
 import { whileRequested } from '../ui/busy'
 import { setStatus } from '../ui/status'
-import type { ActionInfo, ActionResult, ChangeProposal, SafeDeleteChoices } from '../../../shared/protocol'
+import type { ActionInfo, ActionResult, ChangeProposal, MultiFileResult, SafeDeleteChoices } from '../../../shared/protocol'
 
 // Alt+Enter: actions for the selection when there is one, otherwise for the symbol under the cursor.
 export async function showSymbolActions() {
@@ -39,6 +39,7 @@ export async function showSymbolActions() {
   if (isRoslyn(chosen)) return applyRoslyn(chosen, path)
   if (chosen.id === 'create-dependency') return createDependency(path, offset, chosen.title)
   if (chosen.id === 'move-to-file') return moveToFile(chosen.title, path, offset)
+  if (chosen.id === 'move-code-behind') return moveCodeBehind(chosen.title, path, offset)
   if (chosen.id === 'propose-integration') {
     // In the background: the thought line shows what Claude does, the preview comes when it is done.
     const name = symbol?.name ?? word
@@ -111,6 +112,12 @@ async function moveToFile(title: string, path: string, offset: number) {
   await openDocument(created, declaration ? declaration.index + declaration[0].length - name.length : undefined)
 }
 
+// The @code block of a .razor file goes to its .razor.cs, which opens.
+async function moveCodeBehind(title: string, path: string, offset: number) {
+  const result = await applyAcrossFiles(title, path, editor.getModel()!, () => rpc('moveCodeBehind', { path, offset }))
+  if (result?.createdFiles.length) await openDocument(result.createdFiles[0])
+}
+
 // A change across files: worked out first, shown as a preview, and only applied on Apply. Applied, it is one
 // operation, so Ctrl+Z takes it all back; and it is saved, so the disk never holds half of it.
 async function proposeAndApply(
@@ -141,12 +148,21 @@ async function proposeAndApply(
   if (!monaco.editor.getModel(monaco.Uri.file(path))) await openInBackground(path)
   const sourceModel = monaco.editor.getModel(monaco.Uri.file(path)) ?? editor.getModel()!
 
-  lastOperation = null
-  const result = await runAndApply(
-    title,
-    () => rpc('applyProposal', { proposalId: proposal.proposalId, openPaths: loadedPaths() }),
-    sourceModel
+  const result = await applyAcrossFiles(title, path, sourceModel, () =>
+    rpc('applyProposal', { proposalId: proposal.proposalId, openPaths: loadedPaths() })
   )
+  if (!result) return
+
+  // The file you were in got another name (a renamed type): continue in the new one, at the same spot.
+  const moved = result.deletedFiles?.some((f) => f.path === path) && result.createdFiles.length === 1
+  if (moved) await openDocument(result.createdFiles[0], offset ?? undefined)
+  return result
+}
+
+// Puts what the server changed in the files the app has open, as one operation, and saves them.
+async function applyAcrossFiles(title: string, path: string, sourceModel: monaco.editor.ITextModel, run: () => Promise<MultiFileResult>) {
+  lastOperation = null
+  const result = await runAndApply(title, run, sourceModel)
   if (!result?.success) return
   // Also when the file it started from did not change, so it can be undone from any file it touched.
   const operation = (lastOperation as Operation | null) ?? record(title, sourceModel, sourceModel.getAlternativeVersionId())
@@ -179,10 +195,6 @@ async function proposeAndApply(
     await openInBackground(created)
     operation.created.push({ path: created, text: await rpc('getDocumentText', { path: created }) })
   }
-
-  // The file you were in got another name (a renamed type): continue in the new one, at the same spot.
-  const moved = result.deletedFiles?.some((f) => f.path === path) && result.createdFiles.length === 1
-  if (moved) await openDocument(result.createdFiles[0], offset ?? undefined)
   return result
 }
 

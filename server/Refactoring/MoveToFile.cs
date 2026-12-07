@@ -54,7 +54,7 @@ public sealed class MoveToFile(Proposals proposals)
     }
 
     // The compiler marks a using that nothing needs (CS8019).
-    static async Task<Document> RemoveUnusedUsingsAsync(Document document, CancellationToken cancellationToken)
+    public static async Task<Document> RemoveUnusedUsingsAsync(Document document, CancellationToken cancellationToken)
     {
         var model = (await document.GetSemanticModelAsync(cancellationToken))!;
         var root = (await document.GetSyntaxRootAsync(cancellationToken))!;

@@ -37,11 +37,20 @@ public sealed class EditorEndpoints(
     {
         var document = workspace.TryGetDocument(request.Path);
         if (document == null)
-            return [];
+            return request.Length > 0 ? [] : await RazorActionsAsync(request.Path, request.Offset);
 
         var roslyn = await roslynActions.ListAsync(document, new TextSpan(request.Offset, request.Length), CancellationToken.None);
         var own = request.Length > 0 ? [] : await OwnActionsAsync(document, request.Path, request.Offset);
         return [.. roslyn.Fixes, .. own, .. roslyn.Refactorings];
+    }
+
+    async Task<IReadOnlyList<ActionInfo>> RazorActionsAsync(string path, int offset)
+    {
+        if (!path.EndsWith(".razor", StringComparison.OrdinalIgnoreCase))
+            return [];
+        return MoveCodeBehind.Target(path, await workspace.GetTextAsync(path), offset) is { } target
+            ? [new ActionInfo("move-code-behind", $"Move to {Path.GetFileName(target)}")]
+            : [];
     }
 
     async Task<IReadOnlyList<ActionInfo>> OwnActionsAsync(Document document, string path, int offset)

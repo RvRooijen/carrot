@@ -63,6 +63,7 @@ Elk project in een profile heeft een `ready`: een regex voor de regel die het pr
 
 - Alt+Enter: acties voor het symbol onder de cursor, met een selectie Extract method, en op een naam die nog niet bestaat (`_exporterFactory.Create(...)`) Create dependency
   - Op een type: Move to file, en als nog niets het gebruikt Propose integration. Claude zoekt dan in de hele solution waar het thuishoort en past die code aan, ook als dat structureel is (static weg, injectie, registratie). Roslyn compileert het resultaat; nieuwe errors gaan één keer terug naar Claude, en je krijgt de preview.
+  - Op `@code` in een `.razor`: Move to `.razor.cs`, als partial class met de usings die het nodig heeft.
 - Alt+Insert: Generate, iets toevoegen aan de class waar de cursor in staat
 - Ctrl+T: zoeken naar files, types en members; Tab vult de naam aan, `naam:12` gaat naar regel 12
 - F12 / Ctrl+klik: naar de definitie, ook vanuit `@Naam` en component-tags in Razor; buiten de solution de echte source via SourceLink (read-only)
