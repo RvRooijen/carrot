@@ -1,10 +1,11 @@
 using Ide.Server.Common;
 using Ide.Server.Navigation;
 using Ide.Server.Workspace;
+using Microsoft.CodeAnalysis;
 
 namespace Ide.Server.Rpc.Endpoints;
 
-public sealed class NavigationEndpoints(WorkspaceState workspace, SymbolLocator locator, SourceLink sourceLink, LibrarySource librarySource) : IRpcEndpoint
+public sealed class NavigationEndpoints(RazorSource razor, SourceLink sourceLink, LibrarySource librarySource) : IRpcEndpoint
 {
     readonly LatestOnly usageSearches = new();
 
@@ -26,10 +27,10 @@ public sealed class NavigationEndpoints(WorkspaceState workspace, SymbolLocator 
             }
         }
 
-        if (await locator.SymbolAtAsync(request.Path, request.Offset) is not var (document, symbol, _))
+        if (await SymbolAtAsync(request) is not var (document, symbol))
             return new DefinitionResult(null, 0, "No symbol at the cursor");
 
-        var definition = SymbolNavigation.Definition(symbol);
+        var definition = await SymbolNavigation.DefinitionAsync(document.Project.Solution, symbol, CancellationToken.None);
         if (definition.Path != null)
             return definition;
 
@@ -52,11 +53,10 @@ public sealed class NavigationEndpoints(WorkspaceState workspace, SymbolLocator 
     public async Task<DefinitionTargets> GetDefinitionTargets(PositionRequest request)
     {
         if (!librarySource.Handles(request.Path)
-            && workspace.Solution is { } solution
-            && await locator.SymbolAtAsync(request.Path, request.Offset) is var (_, symbol, _)
-            && await SymbolNavigation.ImplementationsAsync(solution, symbol, CancellationToken.None) is { Count: > 0 } implementations)
+            && await SymbolAtAsync(request) is var (document, symbol)
+            && await SymbolNavigation.ImplementationsAsync(document.Project.Solution, symbol, CancellationToken.None) is { Count: > 0 } implementations)
         {
-            var declaration = SymbolNavigation.Definition(symbol);
+            var declaration = await SymbolNavigation.DefinitionAsync(document.Project.Solution, symbol, CancellationToken.None);
             var targets = new List<DefinitionTarget>();
             if (declaration.Path != null)
                 targets.Add(SymbolNavigation.Target(symbol, declaration.Path, declaration.Offset, "declaration"));
@@ -73,16 +73,28 @@ public sealed class NavigationEndpoints(WorkspaceState workspace, SymbolLocator 
     public async Task<UsagesResult> FindUsages(PositionRequest request)
     {
         var cancellationToken = usageSearches.Next();
-        if (workspace.Solution is not { } solution || await locator.SymbolAtAsync(request.Path, request.Offset) is not var (_, symbol, _))
+        if (await SymbolAtAsync(request) is not var (document, symbol))
             return new UsagesResult(null, [], "No symbol at the cursor");
 
         try
         {
-            return await SymbolNavigation.UsagesAsync(solution, symbol, cancellationToken);
+            return await SymbolNavigation.UsagesAsync(document.Project.Solution, symbol, cancellationToken);
         }
         catch (OperationCanceledException)
         {
             return new UsagesResult(symbol.Name, [], "Cancelled");
         }
+    }
+
+    // In the solution with the Razor files as they are in the editor, also from C#, as those can use what is asked about.
+    async Task<(Document Document, ISymbol Symbol)?> SymbolAtAsync(PositionRequest request)
+    {
+        if (await razor.SolutionAsync(CancellationToken.None) is not { } solution)
+            return null;
+        if (RazorSource.IsRazor(request.Path))
+            return await RazorSource.SymbolAtAsync(solution, request.Path, request.Offset, CancellationToken.None) is { } inRazor ? (inRazor.Document, inRazor.Symbol) : null;
+
+        var document = solution.GetDocumentIdsWithFilePath(request.Path).Select(id => solution.GetDocument(id)).FirstOrDefault(d => d != null);
+        return document != null && await SymbolLocator.SymbolInAsync(document, request.Offset) is var (found, symbol, _) ? (found, symbol) : null;
     }
 }

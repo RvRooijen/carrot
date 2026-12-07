@@ -141,6 +141,10 @@ public sealed class WorkspaceState(ClientNotifications notifications)
         return id == null ? null : Solution!.GetDocument(id);
     }
 
+    // A .razor or .cshtml file: not C# itself, but the Razor generator makes C# of it.
+    public TextDocument? TryGetAdditionalDocument(string path) =>
+        Solution?.GetDocumentIdsWithFilePath(path).Select(id => Solution.GetAdditionalDocument(id)).FirstOrDefault(d => d != null);
+
     public Document GetDocument(string path) =>
         TryGetDocument(path) ?? throw new InvalidOperationException($"Document not in workspace: {path}");
 
@@ -153,6 +157,8 @@ public sealed class WorkspaceState(ClientNotifications notifications)
         return looseFiles.TryGetValue(path, out var text) ? text : await File.ReadAllTextAsync(path);
     }
 
+    public IReadOnlyList<(string Path, string Text)> EditedLooseFiles() => looseFiles.Select(f => (f.Key, f.Value)).ToList();
+
     public void SetText(string path, string text)
     {
         var document = TryGetDocument(path);
@@ -162,7 +168,15 @@ public sealed class WorkspaceState(ClientNotifications notifications)
             Solution = document.Project.Solution.WithDocumentText(document.Id, SourceText.From(text));
     }
 
-    public async Task SaveAsync(string path) => await File.WriteAllTextAsync(path, await GetTextAsync(path));
+    public async Task SaveAsync(string path)
+    {
+        var text = await GetTextAsync(path);
+        await File.WriteAllTextAsync(path, text);
+
+        // Not while typing: the C# generated from half a tag is full of errors.
+        if (TryGetAdditionalDocument(path) is { } additional)
+            Solution = additional.Project.Solution.WithAdditionalDocumentText(additional.Id, SourceText.From(text, System.Text.Encoding.UTF8));
+    }
 
     // How many projects the solution lists, to tell how far loading is: a .sln names them in Project lines,
     // a .slnx in Project elements.

@@ -5,17 +5,19 @@ using Microsoft.CodeAnalysis.FindSymbols;
 
 namespace Ide.Server.Navigation;
 
-// Go to definition (F12, Ctrl+click) and find usages (Shift+F12).
+// Go to definition (F12, Ctrl+click) and find usages (Shift+F12), in C# and in the C# of Razor files.
 public static class SymbolNavigation
 {
     const int MaxUsages = 1000;
 
-    public static DefinitionResult Definition(ISymbol symbol)
+    public static async Task<DefinitionResult> DefinitionAsync(Solution solution, ISymbol symbol, CancellationToken cancellationToken)
     {
-        var location = SourceLocations(symbol).FirstOrDefault();
-        return location == null
+        // A component with code-behind is declared in both files; the .razor file is the one to go to.
+        var places = await PlacesAsync(solution, symbol, cancellationToken);
+        var place = places.FirstOrDefault(p => symbol is INamedTypeSymbol && RazorSource.IsRazor(p.Path)) ?? places.FirstOrDefault();
+        return place == null
             ? new DefinitionResult(null, 0, $"{symbol.ToDisplayString()} has no source in this solution")
-            : new DefinitionResult(location.SourceTree!.FilePath, location.SourceSpan.Start, null);
+            : new DefinitionResult(place.Path, place.Offset, null);
     }
 
     static readonly SymbolDisplayFormat LabelFormat = SymbolDisplayFormat.MinimallyQualifiedFormat
@@ -39,10 +41,13 @@ public static class SymbolNavigation
             _ => [],
         };
 
-        return found
-            .SelectMany(s => SourceLocations(s).Take(1).Select(l => Target(s, l.SourceTree!.FilePath, l.SourceSpan.Start, null)))
-            .OrderBy(t => t.Label)
-            .ToList();
+        var targets = new List<DefinitionTarget>();
+        foreach (var implementation in found)
+        {
+            if ((await PlacesAsync(solution, implementation, cancellationToken)).FirstOrDefault() is { } place)
+                targets.Add(Target(implementation, place.Path, place.Offset, null));
+        }
+        return targets.OrderBy(t => t.Label).ToList();
     }
 
     public static DefinitionTarget Target(ISymbol symbol, string path, int offset, string? note)
@@ -53,31 +58,28 @@ public static class SymbolNavigation
 
     public static async Task<UsagesResult> UsagesAsync(Solution solution, ISymbol symbol, CancellationToken cancellationToken)
     {
-        var found = new List<(Location Location, bool IsDefinition)>();
+        var found = new List<(RazorSource.Place Place, bool IsDefinition)>();
         var references = await SymbolFinder.FindReferencesAsync(symbol, solution, cancellationToken);
 
         foreach (var reference in references)
         {
-            found.AddRange(SourceLocations(reference.Definition).Select(l => (l, true)));
-            found.AddRange(reference.Locations.Where(l => !l.IsImplicit).Select(l => (l.Location, false)));
+            // The get and set of a property come along as definitions of their own.
+            if (reference.Definition is not IMethodSymbol { AssociatedSymbol: not null })
+                found.AddRange((await PlacesAsync(solution, reference.Definition, cancellationToken)).Select(p => (p, true)));
+            foreach (var location in reference.Locations.Where(l => !l.IsImplicit))
+            {
+                if (await RazorSource.PlaceAsync(solution, location.Location, cancellationToken) is { } place)
+                    found.Add((place, false));
+                else if (reference.Definition is INamedTypeSymbol type)
+                    found.AddRange((await RazorSource.TagsAsync(solution, location.Location, type, cancellationToken)).Select(p => (p, false)));
+            }
         }
 
         var usages = new List<Usage>();
-        foreach (var (location, isDefinition) in found
-            .Where(f => f.Location.IsInSource && !ProjectFiles.IsBuildOutput(f.Location.SourceTree!.FilePath))
-            .DistinctBy(f => (f.Location.SourceTree!.FilePath, f.Location.SourceSpan.Start))
-            .Take(MaxUsages))
+        foreach (var (place, isDefinition) in found.DistinctBy(f => (f.Place.Path, f.Place.Offset)).Take(MaxUsages))
         {
-            var text = await location.SourceTree!.GetTextAsync(cancellationToken);
-            var line = text.Lines.GetLineFromPosition(location.SourceSpan.Start);
-            usages.Add(new Usage(
-                location.SourceTree.FilePath,
-                location.SourceSpan.Start,
-                line.LineNumber + 1,
-                location.SourceSpan.Start - line.Start,
-                location.SourceSpan.Length,
-                line.ToString(),
-                isDefinition));
+            var line = place.Text.Lines.GetLineFromPosition(place.Offset);
+            usages.Add(new Usage(place.Path, place.Offset, line.LineNumber + 1, place.Offset - line.Start, place.Length, line.ToString(), isDefinition));
         }
 
         var ordered = usages
@@ -87,6 +89,14 @@ public static class SymbolNavigation
         return new UsagesResult(symbol.Name, ordered, null);
     }
 
-    static IEnumerable<Location> SourceLocations(ISymbol symbol) =>
-        symbol.OriginalDefinition.Locations.Where(l => l.IsInSource && !ProjectFiles.IsBuildOutput(l.SourceTree!.FilePath));
+    static async Task<List<RazorSource.Place>> PlacesAsync(Solution solution, ISymbol symbol, CancellationToken cancellationToken)
+    {
+        var places = new List<RazorSource.Place>();
+        foreach (var location in symbol.OriginalDefinition.Locations)
+        {
+            if (await RazorSource.PlaceAsync(solution, location, cancellationToken) is { } place)
+                places.Add(place);
+        }
+        return places;
+    }
 }

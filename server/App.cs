@@ -35,6 +35,7 @@ static class App
         services.AddSingleton<UserRequests>();
         services.AddSingleton<WorkspaceState>();
         services.AddSingleton<SymbolLocator>();
+        services.AddSingleton<RazorSource>();
         services.AddSingleton<SourceLink>();
         services.AddSingleton<LibrarySource>();
         services.AddSingleton<Completions>();

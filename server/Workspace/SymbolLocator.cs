@@ -11,8 +11,13 @@ public sealed class SymbolLocator(WorkspaceState workspace)
     public async Task<(Document Document, ISymbol Symbol, TextSpan Span)?> SymbolAtAsync(string path, int offset)
     {
         var document = workspace.TryGetDocument(path);
-        var root = document == null ? null : await document.GetSyntaxRootAsync();
-        if (document == null || root == null)
+        return document == null ? null : await SymbolInAsync(document, offset);
+    }
+
+    public static async Task<(Document Document, ISymbol Symbol, TextSpan Span)?> SymbolInAsync(Document document, int offset)
+    {
+        var root = await document.GetSyntaxRootAsync();
+        if (root == null)
             return null;
 
         // Cursor right after an identifier should still count as being on it.

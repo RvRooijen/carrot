@@ -31,6 +31,8 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 
 `app/src/renderer/src/main.ts` koppelt de modules aan elkaar. `documents.ts` houdt bij welke file actief is en synct tekst naar de server, `workspace.ts` opent een solution, `commands/` heeft de keybindings en code actions, en `ui/` de losse onderdelen zoals tabs, explorer en dialogs.
 
+C# in `.razor` en `.cshtml` gaat via de code die de Razor generator ervan maakt: `Workspace/RazorSource.cs` zoekt met de `#line` regels de plek in de ene bij de plek in de andere. Go to definition en find usages gebruiken dat.
+
 In een `class="..."` in `.html`, `.cshtml` en `.razor` geeft de completion-lijst de classes uit de gelinkte stylesheets (`commands/cssClasses.ts`), met ernaast het element zoals het er met die class uitziet. Na een `<` krijg je de HTML tags en de elementen met classes die al in het project staan, zoals `div.card` (`commands/htmlElements.ts`); de preview neemt de inhoud over van waar zo'n element het eerst gebruikt is. `cssPreview.ts` rendert dat naar een SVG image, omdat Monaco in het detailvak geen eigen HTML en styling toelaat.
 
 ## Draaien
@@ -63,8 +65,8 @@ Elk project in een profile heeft een `ready`: een regex voor de regel die het pr
   - Op een type: Move to file, en als nog niets het gebruikt Propose integration. Claude zoekt dan in de hele solution waar het thuishoort en past die code aan, ook als dat structureel is (static weg, injectie, registratie). Roslyn compileert het resultaat; nieuwe errors gaan één keer terug naar Claude, en je krijgt de preview.
 - Alt+Insert: Generate, iets toevoegen aan de class waar de cursor in staat
 - Ctrl+T: zoeken naar files, types en members; Tab vult de naam aan, `naam:12` gaat naar regel 12
-- F12 / Ctrl+klik: naar de definitie; buiten de solution de echte source via SourceLink (read-only)
-- Shift+F12: usages zoeken
+- F12 / Ctrl+klik: naar de definitie, ook vanuit `@Naam` en component-tags in Razor; buiten de solution de echte source via SourceLink (read-only)
+- Shift+F12: usages zoeken, ook in de C# van `.razor` en `.cshtml`
 - Ctrl+Shift+F: zoeken in alle files (Aa, hele woorden, regex)
 - Ctrl+R M: extract method op de selectie
 - Ctrl+R R: rename, overal in de solution en de file mee als het type zo heet

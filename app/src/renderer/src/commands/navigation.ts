@@ -10,7 +10,7 @@ import { showUsages } from '../ui/usagesView'
 // Go to definition through Monaco's own definition support, so F12 and Ctrl+click (with its underline) work as usual.
 // Monaco can only show models it has, so the target file is loaded first; opening it goes through openDocument.
 export function registerNavigation() {
-  monaco.languages.registerDefinitionProvider('csharp', {
+  monaco.languages.registerDefinitionProvider(['csharp', 'razor'], {
     async provideDefinition(model, position) {
       const path = pathOf(model.uri)
       if (!path) return null
