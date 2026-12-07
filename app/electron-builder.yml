@@ -1,0 +1,22 @@
+appId: io.github.rvrooijen.carrot
+productName: Carrot
+# Its own name gives the installed app its own settings folder, so it can be open next to npm run dev.
+extraMetadata:
+  name: carrot
+directories:
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: ../server/bin/publish
+    to: server
+win:
+  target: nsis
+nsis:
+  artifactName: Carrot-Setup-${version}.${ext}
+publish:
+  provider: github
+  owner: RvRooijen
+  repo: carrot
+  releaseType: release

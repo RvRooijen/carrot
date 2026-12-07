@@ -2,22 +2,28 @@
   "name": "ide",
   "version": "0.1.0",
   "private": true,
+  "description": "A C# IDE where you write the code yourself",
+  "author": "RvRooijen",
   "main": "out/main/index.js",
   "scripts": {
     "server:build": "dotnet build ../server/Ide.Server.csproj -v q -nologo",
     "dev": "npm run server:build && electron-vite dev",
     "build": "npm run server:build && electron-vite build",
+    "server:publish": "dotnet publish ../server/Ide.Server.csproj -c Release -o ../server/bin/publish -v q -nologo",
+    "dist": "npm run server:publish && electron-vite build && electron-builder --win",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "monaco-editor": "^0.58.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   },
   "dependencies": {
-    "monaco-editor": "^0.58.0",
+    "electron-updater": "^6.8.11",
     "vscode-jsonrpc": "^10.0.2"
   }
 }

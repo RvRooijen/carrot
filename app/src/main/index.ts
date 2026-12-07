@@ -1,13 +1,15 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electron'
+import { autoUpdater } from 'electron-updater'
 import { dirname } from 'node:path'
 import { build, run, runProfile, stop, stopAll, tryRunProfile } from './processes'
 import { readProfiles, writeProfiles } from './runProfiles'
-import { startServer, type Server } from './server'
+import { checkSdk, startServer, type Server } from './server'
 import { readSettings, updateSettings } from './settings'
 import type { RunProfile } from '../shared/protocol'
 
-const icon = join(__dirname, '../../resources/icon.ico')
+// Installed, the windows have the icon of the exe.
+const icon = app.isPackaged ? undefined : join(__dirname, '../../resources/icon.ico')
 
 let server: Server
 let mainWindow: BrowserWindow | null = null
@@ -158,6 +160,14 @@ app.whenReady().then(() => {
   ipcMain.handle('tryRunProfile', (event, solutionPath: string, profile: RunProfile) => tryRunProfile(event.sender, dirname(solutionPath), profile))
 
   createWindow()
+  checkSdk()
+
+  if (app.isPackaged) {
+    // The appId from electron-builder.yml: ties the windows and notifications to the shortcut.
+    app.setAppUserModelId('io.github.rvrooijen.carrot')
+    // Downloads a newer release in the background and installs it when the app closes.
+    autoUpdater.checkForUpdatesAndNotify().catch((error) => console.error(`[update] ${error.message}`))
+  }
 })
 
 app.on('window-all-closed', () => {

@@ -51,6 +51,19 @@ npm run dev
 
 `npm run dev` bouwt eerst de server. Open via "Open project..." in het menu een `.slnx`, `.sln` of `.csproj`, bijvoorbeeld uit `sample/`.
 
+## Installer
+
+`npm run dist` maakt in `app/dist` een setup-exe, met de server erin (`electron-builder.yml`). Wie hem installeert heeft de .NET 10 SDK nodig.
+
+Een release maak je met een tag, die is ook het versienummer:
+
+```
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+`.github/workflows/release.yml` bouwt dan de installer en zet hem bij de releases op GitHub. Een geïnstalleerde app kijkt daar bij het starten of er een nieuwere is, en installeert die bij het afsluiten.
+
 ## Tests
 
 ```

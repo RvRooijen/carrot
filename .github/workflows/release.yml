@@ -1,0 +1,31 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: npm ci
+      - run: npm run typecheck
+      - run: dotnet test ../server.Tests
+      # The tag is the version, the one in package.json is not used here.
+      - run: npm run dist -- --publish always -c.extraMetadata.version=${GITHUB_REF_NAME#v}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

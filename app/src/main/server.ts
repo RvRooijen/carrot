@@ -1,6 +1,6 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { app } from 'electron'
+import { app, dialog, shell } from 'electron'
 import {
   createMessageConnection,
   ParameterStructures,
@@ -14,10 +14,13 @@ export type Server = ReturnType<typeof startServer>
 export function startServer(onNotification: (method: string, params: unknown) => void) {
   const dll =
     process.env.IDE_SERVER_DLL ??
-    join(app.getAppPath(), '..', 'server', 'bin', 'Debug', 'net10.0', 'Ide.Server.dll')
+    (app.isPackaged
+      ? join(process.resourcesPath, 'server', 'Ide.Server.dll')
+      : join(app.getAppPath(), '..', 'server', 'bin', 'Debug', 'net10.0', 'Ide.Server.dll'))
 
   const proc = spawn('dotnet', [dll], { stdio: ['pipe', 'pipe', 'pipe'] })
   proc.stderr.on('data', (chunk) => process.stderr.write(`[server] ${chunk}`))
+  proc.on('error', (error) => console.error(`[server] ${error.message}`))
   proc.on('exit', (code) => console.log(`[server] exited with ${code}`))
 
   const connection = createMessageConnection(
@@ -36,4 +39,20 @@ export function startServer(onNotification: (method: string, params: unknown) =>
       proc.kill()
     }
   }
+}
+
+// The server runs on the .NET that is installed, and needs the SDK to load projects.
+export function checkSdk() {
+  execFile('dotnet', ['--list-sdks'], async (error, stdout) => {
+    if (!error && /^10\./m.test(stdout)) return
+    const { response } = await dialog.showMessageBox({
+      type: 'error',
+      message: 'Carrot needs the .NET 10 SDK',
+      detail: 'Install it and start Carrot again.',
+      buttons: ['Download', 'Close'],
+      cancelId: 1,
+      noLink: true
+    })
+    if (response === 0) shell.openExternal('https://dotnet.microsoft.com/download/dotnet/10.0')
+  })
 }
