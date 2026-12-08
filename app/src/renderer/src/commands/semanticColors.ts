@@ -6,7 +6,8 @@ import { rpc } from '../rpc'
 // the server; they stay on the model, so switching tabs shows them at once. (Monaco's semantic tokens wait
 // for their own debounce first, which showed as a flash of uncolored code on every open.) Colors: style.css.
 
-const classes = ['roslyn-type', 'roslyn-interface', 'roslyn-parameter', 'roslyn-local', 'roslyn-method', 'roslyn-member']
+// The last four only come for the C# in a Razor file, which Monaco does not color itself.
+const classes = ['roslyn-type', 'roslyn-interface', 'roslyn-parameter', 'roslyn-local', 'roslyn-method', 'roslyn-member', 'roslyn-keyword', 'roslyn-string', 'roslyn-number', 'roslyn-comment']
 const applied = new WeakMap<monaco.editor.ITextModel, string[]>()
 
 export async function refreshColors(path: string) {

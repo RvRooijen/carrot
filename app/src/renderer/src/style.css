@@ -1803,6 +1803,22 @@ body.resizing-y * {
   color: var(--syntax-member);
 }
 
+.monaco-editor .roslyn-keyword {
+  color: var(--syntax-keyword);
+}
+
+.monaco-editor .roslyn-string {
+  color: var(--syntax-string);
+}
+
+.monaco-editor .roslyn-number {
+  color: var(--syntax-number);
+}
+
+.monaco-editor .roslyn-comment {
+  color: var(--syntax-comment);
+}
+
 .change-file.warning .change-header {
   color: var(--error);
 }

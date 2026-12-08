@@ -171,7 +171,7 @@ export interface MultiFileResult {
   deletedFiles: { path: string; text: string }[] | null
 }
 
-// Names Roslyn knows the kind of, side by side; kinds index into ['type', 'interface', 'parameter', 'local', 'method', 'member'].
+// Names Roslyn knows the kind of, side by side; kinds index into ['type', 'interface', 'parameter', 'local', 'method', 'member', 'keyword', 'string', 'number', 'comment'].
 export interface ClassificationResult {
   starts: number[]
   lengths: number[]

@@ -150,6 +150,9 @@ public sealed class EditorEndpoints(
 
     public async Task<ClassificationResult> GetClassifications(DocumentRequest request)
     {
+        if (RazorSource.IsRazor(request.Path))
+            return await razor.MappingAsync(request.Path, CancellationToken.None) is { } mapping ? await Classification.ForRazorAsync(mapping, CancellationToken.None) : new ClassificationResult([], [], []);
+
         var document = workspace.TryGetDocument(request.Path);
         return document == null ? new ClassificationResult([], [], []) : await Classification.ForDocumentAsync(document, CancellationToken.None);
     }

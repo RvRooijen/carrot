@@ -57,6 +57,22 @@ public sealed partial class RazorSource(WorkspaceState workspace)
         return null;
     }
 
+    // The code generated from a Razor file as it is in the editor. ToRazor: where a span of it is in the file, null for
+    // what the generator wrote around the person's own code.
+    public sealed record Mapping(Document Generated, SourceText Text, Func<TextSpan, TextSpan?> ToRazor);
+
+    public async Task<Mapping?> MappingAsync(string path, CancellationToken cancellationToken)
+    {
+        if (await SolutionAsync(cancellationToken) is not { } solution || AdditionalDocument(solution, path) is not { } razor)
+            return null;
+        if (await GeneratedAsync(razor.Project, path, cancellationToken) is not { } generated)
+            return null;
+
+        var text = await razor.GetTextAsync(cancellationToken);
+        var tree = (await generated.GetSyntaxTreeAsync(cancellationToken))!;
+        return new Mapping(generated, text, span => MappedSpan(tree.GetLocation(span), path, text));
+    }
+
     // Document and Position are in the generated code, Span is the name in the Razor file.
     public sealed record SymbolInRazor(Document Document, ISymbol Symbol, int Position, TextSpan Span);
 
