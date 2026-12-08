@@ -1,3 +1,4 @@
+import { codeLists } from '../codeLists'
 import { fillComponents, isLayout, isRoutedPage, pageInLayout, type RazorPage } from '../components'
 import { copiedAttributes } from '../cssPreview'
 import { flushSync, openDocument, openPage } from '../documents'
@@ -231,8 +232,8 @@ async function update() {
   const text = markupPath === path ? ownText : await textOf(markupPath)
   const isOwn = markupPath === path
   // In a component on the page, its own branches follow the cursor.
-  const ownHtml = !isOwn && !isCss && /\.razor$/i.test(path) ? toHtml(path, ownText, offset) : ''
-  const html = toHtml(markupPath, text, isCss ? hiddenClass(markupPath, text, selector) : isOwn ? offset : -1)
+  const ownHtml = !isOwn && !isCss && /\.razor$/i.test(path) ? toHtml(path, ownText, '', offset) : ''
+  const html = toHtml(markupPath, text, await codeBehind(markupPath), isCss ? hiddenClass(markupPath, text, selector) : isOwn ? offset : -1)
   const hasBody = html.includes(`${slotAttribute}=`)
   const components = hasBody || html.includes(`${componentAttribute}=`) ? withOwnText(await componentsFor(markupPath), path, ownText) : noComponents
   const isSame = shown?.path === markupPath && shown.html === html && shown.ownHtml === ownHtml && shown.components === components
@@ -274,10 +275,27 @@ function pageFor(path: string, language?: string) {
   return markup
 }
 
-function toHtml(path: string, text: string, cursor: number) {
+// code: the .razor.cs of the file, for the lists in it.
+function toHtml(path: string, text: string, code: string, cursor: number) {
   let chosen = branches.get(path)
   if (!chosen) branches.set(path, (chosen = new Map()))
-  return razorToHtml(text, { cursor, branches: chosen, componentsAsTemplates: true, isSlot: (name) => name === 'Body' && isLayout(text) })
+  return razorToHtml(text, {
+    cursor,
+    branches: chosen,
+    componentsAsTemplates: true,
+    isSlot: (name) => name === 'Body' && isLayout(text),
+    list: codeLists(`${text}\n${code}`)
+  })
+}
+
+// Empty without one. As it is typed when it is open, and otherwise read once per time the page is drawn.
+function codeBehind(path: string) {
+  if (!/\.razor$/i.test(path)) return ''
+  const open = monaco.editor.getModel(monaco.Uri.file(`${path}.cs`))
+  if (open) return open.getValue()
+  let text = codeBehinds.get(path)
+  if (!text) codeBehinds.set(path, (text = rpc('getDocumentText', { path: `${path}.cs` }).catch(() => '')))
+  return text
 }
 
 // For a selector that is about nothing on the page, where its class is in the file: in another branch of an @if. -1
@@ -318,6 +336,7 @@ async function textOf(path: string) {
 let usages: Promise<ElementUsage[]> | null = null
 let stylesheets: { path: string; sheets: Promise<Stylesheet[]> } | null = null
 let assets = new Map<string, Promise<string | null>>()
+let codeBehinds = new Map<string, Promise<string>>()
 let components: { path: string; byName: Promise<Map<string, RazorComponent>> } | null = null
 const noComponents = new Map<string, RazorComponent>()
 let cssTexts = new WeakMap<CSSStyleSheet, Promise<string>>()
@@ -327,6 +346,7 @@ function forgetFiles() {
   stylesheets = null
   components = null
   assets = new Map()
+  codeBehinds = new Map()
   cssTexts = new WeakMap()
 }
 
@@ -667,8 +687,9 @@ function elementsAt(text: string, offset: number, file: number): Element[] {
   if (inCodeBlock(text.slice(0, offset))) return []
   const page = frame.contentDocument!
   for (let element = elementAround(text, offset); element; element = element.parent) {
-    const found = page.querySelector(`[${startAttribute}="${file ? `${file}:` : ''}${element.start}"]`)
-    if (found) return [found]
+    // More than one in a @foreach over a list.
+    const found = [...page.querySelectorAll(`[${startAttribute}="${file ? `${file}:` : ''}${element.start}"]`)]
+    if (found.length) return found
   }
   return []
 }

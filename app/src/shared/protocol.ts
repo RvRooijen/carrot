@@ -223,6 +223,8 @@ export interface RazorComponent {
   path: string
   text: string
   styles: string | null
+  // Its .razor.cs, null without one.
+  code: string | null
 }
 
 // An element with classes as it is used in the project; path and offset are where that is first.

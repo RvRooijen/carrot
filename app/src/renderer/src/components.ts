@@ -1,3 +1,4 @@
+import { codeLists } from './codeLists'
 import { componentTag, filledAttribute } from './markup'
 import { componentAttribute, razorToHtml, slotAttribute, startAttribute, type RazorOptions } from './razorHtml'
 import type { RazorComponent, Stylesheet } from '../../shared/protocol'
@@ -73,12 +74,14 @@ export function fillComponents(
     // That is markup of the file the tag is in, not of the component.
     for (const content of given.values()) fill(content, stack)
 
+    const code = component.code ? `${component.text}\n${component.code}` : component.text
     const html = razorToHtml(component.text, {
       prefix: number === 0 ? '' : `${number}:`,
       branches: branchesOf(component.path),
       componentsAsTemplates: true,
-      parameter: codeValues(component.text, (name) => usage.getAttribute(name)),
-      isSlot: (name) => given.has(name)
+      parameter: codeValues(code, (name) => usage.getAttribute(name)),
+      isSlot: (name) => given.has(name),
+      list: codeLists(code)
     })
     // In a template a component can start with a tr or li.
     const content = new DOMParser().parseFromString(`<template>${html}</template>`, 'text/html').querySelector('template')!.content
@@ -119,7 +122,7 @@ export function pageInLayout(layoutPath: string, components: Map<string, RazorCo
 // A string or number in C#, with the value in one of three groups.
 const literal = /(?:"""([\s\S]*?)"""|"((?:[^"\\]|\\.)*)"|(-?\d+(?:\.\d+)?|true|false)\b)/.source
 
-// What a name in a component is, as far as that can be read from its @code: the parameter that was given, its default,
+// What a name in a component is, as far as that can be read from its @code and code-behind: the parameter that was given, its default,
 // or a property that picks a text by a parameter, as components with icons have:
 //   string Paths => Name switch { "plus" => "<path />", ... }
 function codeValues(text: string, given: (name: string) => string | null) {

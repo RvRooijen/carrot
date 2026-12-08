@@ -23,7 +23,8 @@ public static class RazorComponents
                 continue;
 
             var styles = File.Exists(file + ".css") ? await workspace.GetTextAsync(file + ".css") : null;
-            components[name] = new RazorComponent(name, file, await workspace.GetTextAsync(file), styles);
+            var code = File.Exists(file + ".cs") ? await workspace.GetTextAsync(file + ".cs") : null;
+            components[name] = new RazorComponent(name, file, await workspace.GetTextAsync(file), styles, code);
         }
         return components.Values.ToList();
     }

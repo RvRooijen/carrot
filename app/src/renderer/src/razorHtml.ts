@@ -1,10 +1,18 @@
 // Makes plain HTML of Razor, to look at without running anything. Code is left out, what is in a @foreach is there
 // once, of an @if with an else or a @switch there is one branch, and an expression is its name: @order.Customer.Name becomes Name.
+// A @foreach over a list that is written out in the code is there once for each item, with what the item has in the
+// place of its name, and of an @if about the item the branch that is true for it.
 // Every tag gets where it starts in the text as data-ide-start, so an element on the page can be found back in the file.
 
 export const startAttribute = 'data-ide-start'
 export const componentAttribute = 'data-ide-component'
 export const slotAttribute = 'data-ide-slot'
+
+// A value from the code: a text, null as in C#, a list, or what an object has by the name of its members.
+export type CodeValue = string | null | CodeValue[] | { [member: string]: CodeValue }
+
+// The most items a @foreach is drawn for.
+const maxItems = 50
 
 export interface RazorOptions {
   // In front of every data-ide-start, to tell files apart.
@@ -19,6 +27,8 @@ export interface RazorOptions {
   parameter?: (name: string) => string | null
   // Whether such an expression is content given to the component. It becomes a <template> with data-ide-slot.
   isSlot?: (name: string) => boolean
+  // The items of a list in the code by its name, for a @foreach over it. null: not known.
+  list?: (name: string) => CodeValue[] | null
 }
 
 const voidTags = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']
@@ -35,6 +45,8 @@ const booleans = ['disabled', 'checked', 'readonly', 'required', 'selected', 'op
 export function razorToHtml(text: string, options: RazorOptions = {}) {
   const { prefix = '', branches = new Map<number, number>(), cursor = -1, componentsAsTemplates = false } = options
   let chains = 0
+  // The item a @foreach is at, by the name of its variable.
+  const locals = new Map<string, CodeValue>()
 
   const at = (pattern: RegExp, index: number) => {
     pattern.lastIndex = index
@@ -74,9 +86,72 @@ export function razorToHtml(text: string, options: RazorOptions = {}) {
     return text.length
   }
 
-  // An expression after the @ at index, with the name to show for it.
-  function expression(index: number) {
-    if (text[index + 1] === '(') return { name: '...', isName: false, end: skipBlock(index + 1, true) }
+  // What a name with members is in the code, as far as a @foreach knows: item.Pad. undefined when it does not.
+  function valueOf(term: string): CodeValue | undefined {
+    const chain = /^([a-z_]\w*)((?:[?!]?\.[a-z_]\w*)*)$/i.exec(term.trim())
+    if (!chain || !locals.has(chain[1])) return undefined
+    let value: CodeValue | undefined = locals.get(chain[1])
+    for (const member of chain[2].match(/\w+/g) ?? []) {
+      if (value === null || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, member)) return undefined
+      value = value[member]
+    }
+    return value
+  }
+
+  function textOf(term: string) {
+    const value = valueOf(term)
+    return typeof value === 'string' ? value : value === null ? '' : undefined
+  }
+
+  // One side of a comparison: a value from the code or one that is written there.
+  function operand(term: string): CodeValue | undefined {
+    const trimmed = term.trim()
+    if (trimmed === 'null') return null
+    if (/^(?:-?\d+(?:\.\d+)?|true|false)$/.test(trimmed)) return trimmed
+    if (/^"(?:[^"\\]|\\.)*"$/.test(trimmed)) return trimmed.slice(1, -1).replace(/\\(.)/g, '$1')
+    const known = valueOf(trimmed)
+    // A value of an enum is its name, also in a list.
+    return known === undefined && /^[A-Z]\w*\.\w+$/.test(trimmed) ? trimmed.split('.')[1] : known
+  }
+
+  // Whether a condition is true, when it is about an item of a @foreach. undefined when that cannot be told.
+  function test(condition: string): boolean | undefined {
+    const trimmed = condition.trim()
+    for (const [operator, decides] of [['||', true], ['&&', false]] as const) {
+      if (!trimmed.includes(operator)) continue
+      const sides = trimmed.split(operator).map(test)
+      return sides.includes(decides) ? decides : sides.includes(undefined) ? undefined : !decides
+    }
+
+    const isNull = /^(.+?)\s+is\s+(not\s+)?null$/.exec(trimmed)
+    if (isNull) {
+      const value = valueOf(isNull[1])
+      return value === undefined ? undefined : (value === null) !== !!isNull[2]
+    }
+    const compared = /^([^=!<>]+?)\s*([=!]=)\s*([^=]+)$/.exec(trimmed)
+    if (compared) {
+      const [left, right] = [operand(compared[1]), operand(compared[3])]
+      if (left === undefined || right === undefined || [left, right].some((side) => side !== null && typeof side === 'object')) return undefined
+      return (left === right) === (compared[2] === '==')
+    }
+    const isEmpty = /^(!?)\s*string\.IsNullOr(?:Empty|WhiteSpace)\(([^()]+)\)$/i.exec(trimmed)
+    if (isEmpty) {
+      const value = textOf(isEmpty[2])
+      return value === undefined ? undefined : !value.trim() !== !!isEmpty[1]
+    }
+    const flag = /^(!?)\s*([\w?.]+)$/.exec(trimmed)
+    const value = flag ? valueOf(flag[2]) : undefined
+    return value === 'true' || value === 'false' ? (value === 'true') !== !!flag![1] : undefined
+  }
+
+  // An expression after the @ at index, with the name to show for it. value: what it is, when that is known.
+  function expression(index: number): { name: string; isName: boolean; end: number; value?: string } | null {
+    if (text[index + 1] === '(') {
+      const end = skipBlock(index + 1, true)
+      // Of @(order?.Name ?? "-") the name says more than what is there without an order.
+      const chain = /^\s*(?:await\s+)?([a-z_]\w*(?:[?!]?\.[a-z_]\w*)*)\s*(?:\?\?[^?][\s\S]*)?$/i.exec(text.slice(index + 2, end - 1))
+      return { name: chain ? chain[1].match(/\w+/g)!.pop()! : '...', isName: false, end, value: chain ? textOf(chain[1]) : undefined }
+    }
     const first = at(/@(?:await\s+)?([a-z_]\w*)/iy, index)
     if (!first) return null
     let name = first[1]
@@ -88,7 +163,7 @@ export function razorToHtml(text: string, options: RazorOptions = {}) {
         // The date says more than the ToString behind it.
         if (text[i] !== '(' || !/^To[A-Z]/.test(member[1])) name = member[1]
       } else if (text[i] === '(' || text[i] === '[') i = skipBlock(i, true)
-      else return { name, isName: name === first[1], end: i }
+      else return { name, isName: name === first[1], end: i, value: textOf(text.slice(index + 1, i)) }
     }
   }
 
@@ -100,7 +175,7 @@ export function razorToHtml(text: string, options: RazorOptions = {}) {
     let i = quote ? index + 1 : index
     while (i < text.length && (quote ? text[i] !== quote : !/[\s>]/.test(text[i]))) {
       const found = text[i] === '@' && text[i + 1] !== '@' && !isWord(i - 1) ? expression(i) : null
-      const known = found?.isName ? (options.parameter?.(found.name) ?? null) : null
+      const known = found?.value ?? (found?.isName ? (options.parameter?.(found.name) ?? null) : null)
       if (found && known !== null) {
         value += known
         names += known
@@ -234,12 +309,17 @@ export function razorToHtml(text: string, options: RazorOptions = {}) {
   // An if, foreach, ... with what belongs to it, like its else. Of those that exclude each other one is shown.
   function flow(index: number) {
     const parts: string[] = []
+    // Whether the condition of each part is true, as far as that is known.
+    const holds: (boolean | undefined)[] = []
     const isChain = at(/if\b/y, index) !== null
     const chain = isChain ? chains++ : -1
     const finish = (end: number) => {
       if (parts.length === 0) return { html: '', end }
       // What is in a catch or finally is not what it normally looks like.
       if (!isChain) return { html: parts[0], end }
+      const first = holds.findIndex((known) => known !== false)
+      if (first < 0) return { html: '', end }
+      if (holds[first]) return { html: parts[first], end }
       return { html: parts[branches.get(chain) ?? parts.length - 1] ?? parts.at(-1)!, end }
     }
 
@@ -256,8 +336,12 @@ export function razorToHtml(text: string, options: RazorOptions = {}) {
       i += at(/\s*/y, i)![0].length
       if (text[i] !== '{') return finish(i)
       const end = skipBlock(i, false)
-      if (word[0] === 'switch') return { html: switchCase(i, end - 1, options.parameter?.(on) ?? null), end }
+      if (word[0] === 'switch') return { html: switchCase(i, end - 1, textOf(on) ?? options.parameter?.(on) ?? null), end }
+      const loop = word[0].endsWith('foreach') ? /^[\w.<>?,\[\]\s]*?\s(\w+)\s+in\s+(?:this\.)?([\w?.]+)$/.exec(on) : null
+      const listed = loop && (valueOf(loop[2]) ?? options.list?.(loop[2]))
+      if (loop && Array.isArray(listed)) return { html: each(loop[1], listed, i + 1, end - 1), end }
       parts.push(code(i + 1, end - 1))
+      holds.push(word[0] === 'else' ? true : isChain ? test(on) : undefined)
       // The @ is in front of the first one.
       if (isChain && (parts.length === 1 ? start - 1 : start) <= cursor && cursor <= end) branches.set(chain, parts.length - 1)
       i = end
@@ -265,6 +349,22 @@ export function razorToHtml(text: string, options: RazorOptions = {}) {
       if (!more) return finish(i)
       i += more[0].length
     }
+  }
+
+  // What is in a @foreach, for each of its items. An @if in it has the same number every time.
+  function each(variable: string, items: CodeValue[], index: number, end: number) {
+    const [first, outer, hadOuter] = [chains, locals.get(variable), locals.has(variable)]
+    let html = ''
+    for (const item of items.slice(0, maxItems)) {
+      chains = first
+      locals.set(variable, item)
+      html += code(index, end)
+    }
+    if (hadOuter) locals.set(variable, outer!)
+    else locals.delete(variable)
+    // Without items the ones after it keep their number.
+    if (items.length === 0) code(index, end)
+    return html
   }
 
   // In a block of C#, only the markup in it counts.
@@ -335,6 +435,7 @@ export function razorToHtml(text: string, options: RazorOptions = {}) {
           const raw = at(/@\((?:\(MarkupString\)\s*(\w+)|new MarkupString\((\w+)\))\)/y, i)
           if (raw) html += options.parameter?.(raw[1] ?? raw[2]) ?? ''
           else if (found?.isName && options.isSlot?.(found.name)) html += `<template ${slotAttribute}="${found.name}"></template>`
+          else if (found?.value !== undefined) html += escape(found.value)
           else html += found ? escape((found.isName && options.parameter?.(found.name)) || found.name) : '@'
           i = found ? found.end : i + 1
         }
