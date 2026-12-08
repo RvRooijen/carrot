@@ -50,7 +50,6 @@ interceptCtrlClick()
 window.ide.onServerProgress((p) => (p.done ? endProgress(p.id) : reportProgress(p.id, p.label, p.fraction)))
 initMainMenu([
   { label: 'Open project...', run: openProject },
-  { label: 'NuGet packages', run: () => openNuGet() },
   'separator',
   { label: 'Settings...', run: showSettings }
 ])

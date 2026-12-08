@@ -2,7 +2,7 @@ import { forget, openDocument, save } from '../documents'
 import { rpc } from '../rpc'
 import { showContextMenu, type MenuItem } from '../ui/contextMenu'
 import { askText } from '../ui/inputDialog'
-import { openNuGet, restorePackages } from '../ui/nugetTab'
+import { openNuGet } from '../ui/nugetTab'
 import { renderSidebar, type ExplorerNode } from '../ui/sidebar'
 import { setStatus } from '../ui/status'
 import { isOpen } from '../ui/tabs'
@@ -26,13 +26,12 @@ export async function showExplorerMenu(node: ExplorerNode, x: number, y: number)
         ? [
             { label: 'Build', run: () => buildPath(node.path, node.name) },
             { label: 'Run', run: () => runProject(node.path), disabled: !isRunnable(node.path) },
-            { label: 'NuGet packages', run: () => openNuGet(node.path) },
-            { label: 'Restore packages', run: () => restorePackages(node.path) },
+            { label: 'Manage NuGet packages', run: () => openNuGet(node.path) },
             'separator',
             ...common
           ]
         : node.kind === 'solution'
-          ? [{ label: 'Build', run: () => buildPath(node.path, node.name) }, { label: 'Restore packages', run: () => restorePackages(node.path) }, 'separator', ...common]
+          ? [{ label: 'Build', run: () => buildPath(node.path, node.name) }, { label: 'Manage NuGet packages', run: () => openNuGet(node.path) }, 'separator', ...common]
           : common
 
   showContextMenu(x, y, items)

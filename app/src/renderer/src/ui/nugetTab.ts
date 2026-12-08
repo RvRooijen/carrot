@@ -79,7 +79,7 @@ export function nugetPage(id: string) {
   return id === nugetId ? tab : null
 }
 
-// projectPath: the project to show the packages of, all of them when not given.
+// path: the project to show the packages of, or the solution for all of them.
 export async function openNuGet(projectPath?: string) {
   addPage(nugetId, tab)
   if (projectPath !== undefined) projectPicker.value = projects.some((project) => project.filePath === projectPath) ? projectPath : allProjects
@@ -89,7 +89,7 @@ export async function openNuGet(projectPath?: string) {
 }
 
 // path: a project or the solution.
-export async function restorePackages(path: string | null) {
+async function restorePackages(path: string | null) {
   if (!path) return
   await run('Restore', `Restoring ${path.split(/[\\/]/).pop()}`, { kind: 'restore', path })
 }
