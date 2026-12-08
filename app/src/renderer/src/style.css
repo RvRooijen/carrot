@@ -224,6 +224,11 @@ main {
   display: none;
 }
 
+/* A page that is not the tab in front. For every page, so one with a display of its own cannot show under the editor. */
+.tab-page.collapsed {
+  display: none !important;
+}
+
 .sash {
   position: absolute;
   z-index: 5;

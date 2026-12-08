@@ -462,7 +462,8 @@ function bringBack(screen: Screen) {
 }
 
 function place(page: Page, group: Group) {
-  page.element.classList.add('collapsed')
+  // tab-page: hidden while another tab of the group is in front, whatever the page's own styling says (style.css).
+  page.element.classList.add('tab-page', 'collapsed')
   // Within a document an iframe can move without loading again.
   const content = group.content as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }
   if (content.moveBefore && page.element.isConnected && page.element.ownerDocument === content.ownerDocument) content.moveBefore(page.element, null)
