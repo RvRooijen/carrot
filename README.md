@@ -104,6 +104,9 @@ Elk project in een profile heeft een `ready`: een regex voor de regel die het pr
 - Shift+F10: geselecteerde run configuratie starten
 - Ctrl+F2: stoppen
 - Alt+P: naar de preview van Razor en CSS, en weer terug
+- Alt+0: de Git-tab, met wat er gewijzigd is en de commit
+- Alt+H: de git-geschiedenis van de file waar je in zit
+- Alt+B: git blame voor de regelnummers, en weer weg
 - Alt+4: Run panel
 - Alt+6: Problems panel
 - Ctrl+F4: tab sluiten
