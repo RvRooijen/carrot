@@ -8,6 +8,7 @@ import { confirmModal } from './confirmDialog'
 import { showContextMenu } from './contextMenu'
 import { icons } from './icons'
 import { askText } from './inputDialog'
+import { addSplitter } from './splitters'
 import { setStatus } from './status'
 import { addPage, isPageShown, type Page } from './tabs'
 
@@ -24,29 +25,40 @@ const pane = document.createElement('div')
 pane.id = 'git'
 pane.innerHTML = `
   <div class="git-bar">
-    <button class="view" data-view="changes">Changes</button>
-    <button class="view" data-view="history">History</button>
-    <button class="view" data-view="stashes">Stashes</button>
+    <div class="git-segments">
+      <button class="view" data-view="changes">${icons.changes}<span>Changes</span><span class="badge"></span></button>
+      <button class="view" data-view="history">${icons.history}<span>History</span></button>
+      <button class="view" data-view="stashes">${icons.stash}<span>Stashes</span></button>
+    </div>
     <span class="spacer"></span>
-    <button class="branch" title="Branches"></button>
-    <button class="fetch" title="Get what is new on the remote, without changing your files">Fetch</button>
-    <button class="pull">Pull</button>
-    <button class="push">Push</button>
+    <div class="git-segments">
+      <button class="layout" data-layout="inline" title="A diff as one text, with the old and new lines under each other">${icons.diffInline}</button>
+      <button class="layout" data-layout="split" title="A diff as before and after beside each other">${icons.diffSplit}</button>
+    </div>
+    <span class="divider"></span>
+    <button class="branch" title="Branches: switch, make, merge and delete">${icons.branch}<span class="label"></span>${icons.chevronDown}</button>
+    <div class="git-segments">
+      <button class="fetch" title="Get what is new on the remote, without changing your files">${icons.fetch}<span>Fetch</span></button>
+      <button class="pull" title="Get the commits of the remote into your branch">${icons.pull}<span>Pull</span><span class="badge"></span></button>
+      <button class="push" title="Send your commits to the remote">${icons.push}<span>Push</span><span class="badge"></span></button>
+    </div>
   </div>
   <div class="git-note" hidden></div>
   <div class="git-view" data-view="changes">
     <div class="git-side">
       <div class="git-files"></div>
+      <div class="splitter horizontal"></div>
       <div class="git-commit">
         <textarea class="message" placeholder="Commit message" spellcheck="false"></textarea>
         <div class="git-commit-buttons">
           <label title="Change the last commit instead of making a new one"><input class="amend" type="checkbox" /> Amend</label>
           <span class="spacer"></span>
-          <button class="commit primary">Commit</button>
-          <button class="commit-push">Commit and push</button>
+          <button class="commit primary" title="Commit what is checked (Ctrl+Enter)">${icons.check}<span>Commit</span></button>
+          <button class="commit-push" title="Commit what is checked and send it to the remote">${icons.push}<span>Commit and push</span></button>
         </div>
       </div>
     </div>
+    <div class="splitter vertical"></div>
     <div class="git-main"></div>
   </div>
   <div class="git-view" data-view="history">
@@ -54,13 +66,15 @@ pane.innerHTML = `
       <div class="git-filter" hidden></div>
       <div class="git-commits"></div>
     </div>
+    <div class="splitter vertical"></div>
     <div class="git-main"></div>
   </div>
   <div class="git-view" data-view="stashes">
     <div class="git-side">
-      <div class="git-stash-bar"><button class="stash">Stash changes...</button></div>
+      <div class="git-stash-bar"><button class="stash" title="Put what is changed aside, to get it back later">${icons.stash}<span>Stash changes...</span></button></div>
       <div class="git-stashes"></div>
     </div>
+    <div class="splitter vertical"></div>
     <div class="git-main"></div>
   </div>`
 
@@ -105,6 +119,8 @@ const uncheckedHunks = new Map<string, Set<number>>()
 const seen = new Set<string>()
 // The diff on the right with the file it is of.
 let shown: { rel: string; diff: FileDiff | null } | null = null
+// A diff as before and after beside each other, or as one text.
+let sideBySide = localStorage.getItem('git:sideBySide') === 'on'
 // In their folders, or as one list with the folder behind each name.
 let asTree = localStorage.getItem('git:tree') === 'on'
 const closedFolders = new Set<string>()
@@ -118,8 +134,11 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', 
   return created
 }
 
-function button(text: string, onClick: () => void, title = '') {
-  const created = element('button', '', text)
+// icon: one of icons, in front of the text; without text it is the whole button.
+function button(text: string, onClick: () => void, title = '', icon = '') {
+  const created = element('button')
+  if (icon) created.innerHTML = icon
+  if (text) created.append(element('span', '', text))
   created.title = title
   created.onclick = (event) => {
     event.stopPropagation()
@@ -143,7 +162,7 @@ export function gitPage(id: string) {
   return id === gitId ? tab : null
 }
 
-// history: the path of a file to show the commits of.
+// history: the path of a file or folder to show the commits of.
 export async function openGit(open: View = 'changes', history?: string) {
   addPage(gitId, tab)
   if (history !== undefined) historyOf = history
@@ -154,6 +173,17 @@ export async function openGit(open: View = 'changes', history?: string) {
 
 export function initGitTab() {
   for (const each of pane.querySelectorAll<HTMLButtonElement>('.git-bar .view')) each.onclick = () => showView(each.dataset.view as View)
+  const layouts = [...pane.querySelectorAll<HTMLButtonElement>('.git-bar .layout')]
+  const showLayout = () => layouts.forEach((each) => each.classList.toggle('active', (each.dataset.layout === 'split') === sideBySide))
+  showLayout()
+  for (const each of layouts) {
+    each.onclick = () => {
+      sideBySide = each.dataset.layout === 'split'
+      localStorage.setItem('git:sideBySide', sideBySide ? 'on' : 'off')
+      showLayout()
+      showView(view)
+    }
+  }
   query<HTMLButtonElement>('.fetch').onclick = () => void fetch()
   query<HTMLButtonElement>('.pull').onclick = () => void pull()
   query<HTMLButtonElement>('.push').onclick = () => void push()
@@ -170,6 +200,13 @@ export function initGitTab() {
   messageBox.onkeydown = (event) => {
     if (event.key === 'Enter' && event.ctrlKey) void commit(false)
   }
+  // The borders drag like the others of the app. The column on the left is as wide in every view.
+  const sides = [...pane.querySelectorAll<HTMLElement>('.git-side')]
+  for (const handle of pane.querySelectorAll<HTMLElement>('.splitter.vertical')) {
+    const side = handle.previousElementSibling as HTMLElement
+    addSplitter({ handle, target: side, alike: sides.filter((other) => other !== side), axis: 'x', direction: 1, min: 180, max: () => pane.clientWidth - 240, key: 'size:git-side' })
+  }
+  addSplitter({ handle: query('.splitter.horizontal'), target: query('.git-commit'), axis: 'y', direction: -1, min: 90, max: () => pane.clientHeight - 160, key: 'size:git-commit' })
   fileList.tabIndex = 0
   fileList.onkeydown = onFileKey
   commitList.tabIndex = 0
@@ -190,7 +227,10 @@ function showView(next: View) {
 
 function render() {
   const repo = gitState()
-  branchButton.textContent = repo ? branchLabel() : 'No repository'
+  branchButton.querySelector('.label')!.textContent = repo ? branchLabel() : 'No repository'
+  query('.view[data-view="changes"] .badge').textContent = repo?.changes.length ? String(repo.changes.length) : ''
+  query('.pull .badge').textContent = repo?.behind ? String(repo.behind) : ''
+  query('.push .badge').textContent = repo?.ahead ? String(repo.ahead) : ''
   pane.classList.toggle('no-repo', !repo)
   if (!repo) {
     fileList.replaceChildren(element('div', 'git-empty', 'The solution is not in a git repository.'))
@@ -222,11 +262,16 @@ function renderChanges() {
   const allBox = checkBox(repo.changes)
   const count = repo.changes.length
   allLabel.append(allBox, `${count} changed file${count === 1 ? '' : 's'}${repo.merging ? ', in a merge' : ''}`)
-  const layout = button(asTree ? 'As a list' : 'As folders', () => {
-    asTree = !asTree
-    localStorage.setItem('git:tree', asTree ? 'on' : 'off')
-    renderChanges()
-  }, 'Show the files in their folders, or as one list')
+  const layout = element('div', 'git-segments')
+  for (const tree of [false, true]) {
+    const choice = button('', () => {
+      asTree = tree
+      localStorage.setItem('git:tree', asTree ? 'on' : 'off')
+      renderChanges()
+    }, tree ? 'The files in their folders' : 'The files as one list', tree ? icons.tree : icons.list)
+    choice.classList.toggle('active', tree === asTree)
+    layout.append(choice)
+  }
   all.append(allLabel, element('span', 'spacer'), layout)
 
   listed = []
@@ -287,6 +332,7 @@ function fileRow(change: FileChange, depth: number, withFolder: boolean) {
     showContextMenu(event.clientX, event.clientY, [
       { label: 'Open', run: () => void openDocument(change.path), disabled: change.kind === 'deleted' },
       { label: 'History', run: () => void openGit('history', change.path), disabled: change.kind === 'untracked' },
+      { label: 'Show in Explorer', run: () => void window.ide.showInFolder(change.path), disabled: change.kind === 'deleted' },
       'separator',
       { label: change.kind === 'untracked' || change.kind === 'added' ? 'Delete...' : 'Revert...', run: () => void revertFile(change) }
     ])
@@ -337,9 +383,27 @@ function folderRows(folder: Folder, depth: number): HTMLElement[] {
     const chevron = element('span', 'chevron')
     chevron.innerHTML = isOpen ? icons.chevronDown : icons.chevronRight
     row.append(chevron, checkBox(filesUnder(inner)), element('span', 'name', name))
+    row.title = path
     row.onclick = () => {
       if (!closedFolders.delete(path)) closedFolders.add(path)
       renderChanges()
+    }
+    const inside = filesUnder(inner)
+    row.oncontextmenu = (event) => {
+      event.preventDefault()
+      const set = (checked: boolean) => {
+        for (const change of inside) check(change, checked)
+        renderChanges()
+      }
+      showContextMenu(event.clientX, event.clientY, [
+        { label: 'Check all in it', run: () => set(true) },
+        { label: 'Uncheck all in it', run: () => set(false) },
+        'separator',
+        { label: 'History', run: () => void openGit('history', absolute(path)) },
+        { label: 'Show in Explorer', run: () => void window.ide.showInFolder(absolute(path)) },
+        'separator',
+        { label: inside.every((change) => change.kind === 'untracked' || change.kind === 'added') ? 'Delete all in it...' : 'Revert all in it...', run: () => void revertFiles(inside.filter((change) => change.kind !== 'conflict'), `everything in ${path}`) }
+      ])
     }
     rows.push(row)
     if (isOpen) rows.push(...folderRows(inner, depth + 1))
@@ -400,8 +464,10 @@ async function showDiff() {
   const head = element('div', 'git-diff-head')
   head.append(
     element('span', 'path', change.from ? `${change.from} → ${change.rel}` : change.rel),
-    button('Open', () => void openDocument(change.path), 'Open the file in the editor'),
-    button(change.kind === 'untracked' || change.kind === 'added' ? 'Delete...' : 'Revert...', () => void revertFile(change), 'Back to how it is in the last commit')
+    button('Open', () => void openDocument(change.path), 'Open the file in the editor', icons.open),
+    change.kind === 'untracked' || change.kind === 'added'
+      ? button('Delete...', () => void revertFile(change), 'It is in no commit yet', icons.trash)
+      : button('Revert...', () => void revertFile(change), 'Back to how it is in the last commit', icons.revert)
   )
   if (change.kind === 'deleted') head.querySelector('button')!.remove()
 
@@ -457,7 +523,7 @@ function diffBody(diff: FileDiff | null, choices?: HunkChoices) {
       head.append(box)
     }
     head.append(element('span', 'range', stripReturn(hunk.header)))
-    if (choices) head.append(button('Revert block', () => choices.onRevert(index), 'Put back what was there in the last commit'))
+    if (choices) head.append(button('Revert block', () => choices.onRevert(index), 'Put back what was there in the last commit', icons.revert))
     body.append(head, hunkLines(hunk))
   })
   return body
@@ -471,40 +537,84 @@ function hunkLines(hunk: Hunk) {
   const start = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(hunk.header)
   let before = Number(start?.[1] ?? 1)
   let after = Number(start?.[2] ?? 1)
-  const block = element('div', 'git-lines')
-  for (const line of hunk.lines) {
-    const kind = line[0] === '+' ? 'added' : line[0] === '-' ? 'removed' : line[0] === '\\' ? 'meta' : 'same'
-    const row = element('div', `git-line ${kind}`)
-    const old = element('span', 'number', kind === 'added' || kind === 'meta' ? '' : String(before++))
-    const now = element('span', 'number', kind === 'removed' || kind === 'meta' ? '' : String(after++))
-    row.append(old, now, element('span', 'sign', kind === 'same' ? ' ' : line[0]), element('span', 'text', stripReturn(line.slice(1))))
-    block.append(row)
+  const block = element('div', sideBySide ? 'git-lines split' : 'git-lines')
+  const text = (line: string) => stripReturn(line.slice(1))
+
+  if (!sideBySide) {
+    for (const line of hunk.lines) {
+      const kind = line[0] === '+' ? 'added' : line[0] === '-' ? 'removed' : line[0] === '\\' ? 'meta' : 'same'
+      const row = element('div', `git-line ${kind}`)
+      const old = element('span', 'number', kind === 'added' || kind === 'meta' ? '' : String(before++))
+      const now = element('span', 'number', kind === 'removed' || kind === 'meta' ? '' : String(after++))
+      row.append(old, now, element('span', 'sign', kind === 'same' ? ' ' : line[0]), element('span', 'text', text(line)))
+      block.append(row)
+    }
+    return block
+  }
+
+  // What was there on the left and what is there now on the right. Lines that were replaced are beside each other,
+  // the first that went beside the first that came.
+  const half = (number: number | null, content: string, kind: string) => [element('span', `number ${kind}`, number === null ? '' : String(number)), element('span', `text ${kind}`, content)]
+  const row = (left: HTMLElement[], right: HTMLElement[]) => {
+    const line = element('div', 'git-line')
+    line.append(...left, ...right)
+    block.append(line)
+  }
+  const lines = hunk.lines.filter((line) => line[0] !== '\\')
+  for (let i = 0; i < lines.length; ) {
+    if (lines[i][0] === ' ') {
+      row(half(before++, text(lines[i]), 'same'), half(after++, text(lines[i]), 'same'))
+      i++
+      continue
+    }
+    const removed: string[] = []
+    const added: string[] = []
+    for (; i < lines.length && lines[i][0] === '-'; i++) removed.push(lines[i])
+    for (; i < lines.length && lines[i][0] === '+'; i++) added.push(lines[i])
+    for (let n = 0; n < Math.max(removed.length, added.length); n++) {
+      row(
+        n < removed.length ? half(before++, text(removed[n]), 'removed') : half(null, '', 'none'),
+        n < added.length ? half(after++, text(added[n]), 'added') : half(null, '', 'none')
+      )
+    }
   }
   return block
 }
 
-async function revertFile(change: FileChange) {
-  const isNew = change.kind === 'untracked' || change.kind === 'added'
-  const question = isNew ? `Delete ${change.rel}? It is in no commit, so it is gone for good.` : `Put ${change.rel} back as it is in the last commit? What you changed in it is gone for good.`
-  if (!(await confirmModal(isNew ? 'Delete file' : 'Revert file', question, isNew ? 'Delete' : 'Revert'))) return
+function revertFile(change: FileChange) {
+  return revertFiles([change], change.rel)
+}
+
+// what: the file or folder as it is named in the question.
+async function revertFiles(changes: FileChange[], what: string) {
+  const isNew = (change: FileChange) => change.kind === 'untracked' || change.kind === 'added'
+  const fresh = changes.filter(isNew).length
+  if (changes.length === 0) return
+  const onlyNew = fresh === changes.length
+  const question = onlyNew
+    ? `Delete ${what}? ${changes.length === 1 ? 'It is' : `These ${changes.length} files are`} in no commit, so ${changes.length === 1 ? 'it is' : 'they are'} gone for good.`
+    : `Put ${what} back as it is in the last commit? What you changed in ${changes.length === 1 ? 'it' : `these ${changes.length} files`} is gone for good${fresh ? `, and the ${fresh} new file${fresh === 1 ? '' : 's'} in it ${fresh === 1 ? 'is' : 'are'} deleted` : ''}.`
+  if (!(await confirmModal(onlyNew ? 'Delete' : 'Revert', question, onlyNew ? 'Delete' : 'Revert'))) return
 
   await saveAll()
   try {
-    if (change.kind === 'untracked') await rpc('deleteFile', { path: change.path })
-    else if (change.kind === 'added') {
-      await gitOrThrow(['rm', '-q', '-f', '--cached', '--', change.rel])
-      await rpc('deleteFile', { path: change.path })
-    } else if (change.kind === 'renamed') {
-      await gitOrThrow(['reset', '-q', '--', change.from!, change.rel])
-      await gitOrThrow(['checkout', 'HEAD', '--', change.from!])
-      await rpc('deleteFile', { path: change.path })
-    } else await gitOrThrow(['checkout', 'HEAD', '--', change.rel])
+    for (const change of changes) {
+      if (change.kind === 'untracked') await rpc('deleteFile', { path: change.path })
+      else if (change.kind === 'added') {
+        await gitOrThrow(['rm', '-q', '-f', '--cached', '--', change.rel])
+        await rpc('deleteFile', { path: change.path })
+      } else if (change.kind === 'renamed') {
+        await gitOrThrow(['reset', '-q', '--', change.from!, change.rel])
+        await gitOrThrow(['checkout', 'HEAD', '--', change.from!])
+        await rpc('deleteFile', { path: change.path })
+      } else if (change.kind !== 'conflict') await gitOrThrow(['checkout', 'HEAD', '--', change.rel])
+    }
     say('')
   } catch (error) {
     say(error instanceof Error ? error.message : String(error), true)
   }
   await refreshGit()
-  await filesChangedOnDisk([change.path, ...(change.from ? [absolute(change.from)] : [])])
+  await filesChangedOnDisk(changes.flatMap((change) => [change.path, ...(change.from ? [absolute(change.from)] : [])]))
 }
 
 async function revertHunk(change: FileChange, index: number) {
@@ -603,14 +713,14 @@ async function showConflict(change: FileChange) {
   }
 
   const head = element('div', 'git-diff-head')
-  head.append(element('span', 'path', `${change.rel}: ${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} left`), button('Open', () => void openDocument(change.path), 'Solve it by hand in the editor'))
+  head.append(element('span', 'path', `${change.rel}: ${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} left`), button('Open', () => void openDocument(change.path), 'Solve it by hand in the editor', icons.open))
   if (conflicts.length) {
     head.append(
       button('Take all of ours', () => void write((index) => conflicts[index].ours)),
       button('Take all of theirs', () => void write((index) => conflicts[index].theirs))
     )
   }
-  const done = button('Mark as solved', () => void takeWhole(change, 'add'), 'The file is as it should be')
+  const done = button('Mark as solved', () => void takeWhole(change, 'add'), 'The file is as it should be', icons.check)
   done.disabled = conflicts.length > 0
   done.className = 'primary'
   head.append(done)
@@ -663,7 +773,7 @@ interface Commit {
 }
 
 const pageSize = 200
-// The path of the file the history is of; null for the whole repository.
+// The path of the file or folder the history is of; null for the whole repository.
 let historyOf: string | null = null
 let commits: Commit[] = []
 let hasMore = false
@@ -686,7 +796,7 @@ async function loadHistory(more = false) {
 
   const skip = more ? commits.length : 0
   const format = ['%H', '%h', '%an', '%ad', '%D', '%s'].join('%x1f') + '%x1e'
-  const result = await git(['log', `--max-count=${pageSize + 1}`, `--skip=${skip}`, `--format=${format}`, '--date=format:%Y-%m-%d %H:%M', ...(rel ? ['--follow', '--', rel] : [])])
+  const result = await git(['log', `--max-count=${pageSize + 1}`, `--skip=${skip}`, `--format=${format}`, '--date=format:%Y-%m-%d %H:%M', ...(rel ? [...(/\.[^./]+$/.test(rel) ? ['--follow'] : []), '--', rel] : [])])
   const found = result.out
     .split('\x1e')
     .map((entry) => entry.replace(/^\n/, '').split('\x1f'))
@@ -816,9 +926,9 @@ async function loadStashes() {
   const head = element('div', 'git-diff-head')
   head.append(
     element('span', 'path', stash.message),
-    button('Apply', () => void useStash('apply', stash), 'Put the changes back and keep the stash'),
-    button('Pop', () => void useStash('pop', stash), 'Put the changes back and throw the stash away'),
-    button('Drop...', () => void dropStash(stash), 'Throw the stash away')
+    button('Apply', () => void useStash('apply', stash), 'Put the changes back and keep the stash', icons.pull),
+    button('Pop', () => void useStash('pop', stash), 'Put the changes back and throw the stash away', icons.check),
+    button('Drop...', () => void dropStash(stash), 'Throw the stash away', icons.trash)
   )
   stashMain.replaceChildren(head, filesOf(parseDiff(shownDiff.out)))
 }

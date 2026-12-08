@@ -35,7 +35,7 @@ export async function showExplorerMenu(node: ExplorerNode, x: number, y: number)
           ]
         : node.kind === 'solution'
           ? [{ label: 'Build', run: () => buildPath(node.path, node.name) }, { label: 'Manage NuGet packages', run: () => openNuGet(node.path) }, 'separator', ...common]
-          : common
+          : [{ label: 'Git history', run: () => void openGit('history', node.path), disabled: !gitState() || !node.path }, 'separator', ...common]
 
   showContextMenu(x, y, items)
 }

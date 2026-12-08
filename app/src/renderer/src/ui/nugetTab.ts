@@ -3,6 +3,7 @@ import { openPage } from '../documents'
 import { rpc } from '../rpc'
 import { reloadWorkspace } from '../workspace'
 import { icons } from './icons'
+import { addSplitter } from './splitters'
 import { setStatus } from './status'
 import { addPage, isPageShown, type Page } from './tabs'
 import type { InstalledPackage, PackageCommand, PackageSearchResult, ProjectInfo, WorkspaceInfo } from '../../../shared/protocol'
@@ -27,6 +28,7 @@ pane.innerHTML = `
   </div>
   <div class="nuget-body">
     <div class="nuget-list"></div>
+    <div class="splitter vertical"></div>
     <div class="nuget-detail"></div>
   </div>`
 
@@ -61,6 +63,7 @@ let busy = false
 let searchTimer: number | undefined
 let request = 0
 
+addSplitter({ handle: pane.querySelector<HTMLElement>('.splitter')!, target: detail, axis: 'x', direction: -1, min: 220, max: () => pane.clientWidth - 240, key: 'size:nuget-detail' })
 projectPicker.onchange = () => render()
 prereleaseBox.onchange = () => search()
 refreshButton.onclick = () => refresh()

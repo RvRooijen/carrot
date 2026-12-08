@@ -2447,7 +2447,7 @@ body.resizing-y * {
 }
 
 .nuget-list {
-  flex: 3;
+  flex: 1;
   min-width: 0;
   overflow: auto;
   border-right: 1px solid var(--border);
@@ -2504,8 +2504,9 @@ body.resizing-y * {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: 2;
-  min-width: 0;
+  flex: none;
+  width: 40%;
+  min-width: 220px;
   padding: 10px 12px;
   overflow: auto;
 }
@@ -2679,21 +2680,16 @@ body.resizing-y * {
 .git-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
-  padding: 6px 8px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--border);
 }
 
-#git .git-bar .view {
-  background: none;
-  border-color: transparent;
-}
-
-#git .git-bar .view.active {
-  background: var(--selected-background);
-  border-color: var(--border-strong);
-  color: var(--text-bright);
+.git-bar .divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
 }
 
 .git-bar .branch {
@@ -2730,9 +2726,9 @@ body.resizing-y * {
 .git-side {
   display: flex;
   flex-direction: column;
-  flex: 0 0 34%;
-  min-width: 220px;
-  max-width: 520px;
+  flex: none;
+  width: 34%;
+  min-width: 180px;
   border-right: 1px solid var(--border);
 }
 
@@ -2828,19 +2824,21 @@ body.resizing-y * {
   flex-direction: column;
   gap: 6px;
   flex-shrink: 0;
+  height: 150px;
   padding: 8px;
   border-top: 1px solid var(--border);
 }
 
 .git-commit .message {
-  height: 90px;
+  flex: 1;
+  min-height: 0;
   padding: 5px 7px;
   background: var(--editor-background);
   color: var(--text);
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   font: inherit;
-  resize: vertical;
+  resize: none;
 }
 
 .git-commit .message:focus {
@@ -3073,10 +3071,6 @@ body.resizing-y * {
   gap: 6px;
 }
 
-#git .git-all button {
-  padding: 0 6px;
-}
-
 .git-files:focus,
 .git-commits:focus {
   outline: none;
@@ -3118,4 +3112,113 @@ body.resizing-y * {
 .git-folder .chevron svg {
   width: 16px;
   height: 16px;
+}
+
+/* A diff with before and after beside each other. Long lines wrap, so both halves stay in view. */
+.git-lines.split {
+  min-width: 0;
+}
+
+.git-lines.split .git-line {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px minmax(0, 1fr);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.git-lines.split .number {
+  padding-right: 6px;
+}
+
+.git-lines.split .text {
+  padding-left: 4px;
+}
+
+.git-lines.split .text:nth-child(2) {
+  border-right: 1px solid var(--border);
+}
+
+.git-lines.split .removed {
+  background: #f8514926;
+}
+
+.git-lines.split .added {
+  background: #2ea04326;
+}
+
+.git-lines.split .none {
+  background: #ffffff08;
+}
+
+/* The buttons of the Git tab: an icon in the color of the text in front of it, and the ones that belong together
+   joined as one. */
+#git button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 24px;
+}
+
+#git button svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.git-segments {
+  display: inline-flex;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+#git .git-segments button {
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+#git .git-segments button + button {
+  border-left: 1px solid var(--border-strong);
+}
+
+#git .git-segments button.active {
+  background: var(--selected-background);
+  color: var(--text-bright);
+}
+
+#git .badge {
+  min-width: 16px;
+  padding: 0 4px;
+  background: var(--accent);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+#git .badge:empty {
+  display: none;
+}
+
+#git .git-bar .branch {
+  background: none;
+  border-color: transparent;
+}
+
+#git .git-bar .branch svg:last-child {
+  color: var(--text-muted);
+}
+
+#git .git-hunk-head button,
+#git .git-all button {
+  min-height: 20px;
+}
+
+#git .git-hunk-head button svg {
+  width: 12px;
+  height: 12px;
 }
