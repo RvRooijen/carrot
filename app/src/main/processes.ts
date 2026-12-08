@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import type { WebContents } from 'electron'
 import type { ProcessKind, RunProfile, TryRunResult, TryRunStep } from '../shared/protocol'
 
@@ -67,6 +67,21 @@ export async function runProfile(target: WebContents, solutionDirectory: string,
         ...(step.environment && { ASPNETCORE_ENVIRONMENT: step.environment, DOTNET_ENVIRONMENT: step.environment }),
         ...step.env
       }
+  // Built first, so what does not compile is in the output: a command like dotnet ef only says that the build failed.
+  const toBuild = new Set(profile.steps.flatMap((step) => (step.kind === 'project' ? [resolve(solutionDirectory, step.project)] : [])))
+  for (const project of toBuild) {
+    if (session.stopped) break
+    const name = `Build ${basename(project).replace(/\.\w+$/, '')}`
+    send(`\n▶ ${name}\n`)
+    const args = ['build', project, '-nologo', '-v', 'q', '-consoleLoggerParameters:ForceConsoleColor']
+    const code = await spawnIn(target, 'run', session, 'dotnet', args, { cwd: dirname(project), env, prefix: name })
+    if (code !== 0 && !session.stopped) {
+      send(`✖ ${name} failed (exit code ${code}), stopping\n`)
+      stopSession(session)
+      return end(target, 'run', session, code)
+    }
+  }
+
       send(`\n▶ ${step.name}\n`)
       const started = startProject(target, session, project, {
         cwd: dirname(project),
