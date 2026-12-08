@@ -370,7 +370,47 @@ export interface ServerApi {
   getDiagnostics(req: { path: string }): DiagnosticInfo[]
   // null when a newer request replaced it.
   getSolutionDiagnostics(req: Record<string, never>): DiagnosticInfo[] | null
+  getInstalledPackages(req: Record<string, never>): InstalledPackage[]
+  // On nuget.org.
+  searchPackages(req: { query: string; prerelease: boolean }): PackageSearchResult[]
+  // Newest first; empty for a package that is not on nuget.org.
+  getPackageVersions(req: { id: string }): string[]
+  // The newest version of each, without the ones that are not on nuget.org.
+  getLatestPackageVersions(req: { packages: PackageVersion[] }): PackageVersion[]
 }
+
+// A PackageReference of a project. version is empty when it is not in the project files; central: it comes from
+// Directory.Packages.props.
+export interface InstalledPackage {
+  id: string
+  version: string
+  project: string
+  projectPath: string
+  central: boolean
+}
+
+// version is the newest one.
+export interface PackageSearchResult {
+  id: string
+  version: string
+  description: string
+  authors: string
+  totalDownloads: number
+  verified: boolean
+  projectUrl: string
+}
+
+export interface PackageVersion {
+  id: string
+  version: string
+}
+
+// What dotnet does with packages. install: version null is the newest, and it also changes the version of a package that
+// is there. restore: path is a project or the solution.
+export type PackageCommand =
+  | { kind: 'install'; projectPath: string; id: string; version: string | null }
+  | { kind: 'remove'; projectPath: string; id: string }
+  | { kind: 'restore'; path: string }
 
 export type RpcMethod = keyof ServerApi
 export type RpcParams<M extends RpcMethod> = Parameters<ServerApi[M]>[0]
@@ -479,6 +519,8 @@ export interface IdeBridge {
   // Only http and https.
   openExternal(url: string): Promise<void>
   build(path: string): Promise<void>
+  // With the output in the Build panel. Resolves with the exit code, null when it was stopped.
+  packages(command: PackageCommand): Promise<number | null>
   run(projectPath: string): Promise<void>
   stop(kind: ProcessKind): Promise<void>
   readProfiles(solutionPath: string): Promise<RunProfilesFile>

@@ -5,6 +5,7 @@ using Ide.Server.Completion;
 using Ide.Server.Generate;
 using Ide.Server.Implementation;
 using Ide.Server.Navigation;
+using Ide.Server.Packages;
 using Ide.Server.Refactoring;
 using Ide.Server.Rpc;
 using Ide.Server.Rpc.Endpoints;
@@ -39,6 +40,7 @@ static class App
         services.AddSingleton<SourceLink>();
         services.AddSingleton<LibrarySource>();
         services.AddSingleton<Completions>();
+        services.AddSingleton<NuGetPackages>();
 
         services.AddSingleton<MethodImplementer>();
         services.AddSingleton<MethodGenerator>();
@@ -68,6 +70,7 @@ static class App
         services.AddSingleton<IRpcEndpoint, CompletionEndpoints>();
         services.AddSingleton<IRpcEndpoint, ProblemsEndpoints>();
         services.AddSingleton<IRpcEndpoint, RunProfileEndpoints>();
+        services.AddSingleton<IRpcEndpoint, PackageEndpoints>();
         services.AddSingleton<RpcServer>();
 
         return services;

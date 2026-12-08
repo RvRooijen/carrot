@@ -10,6 +10,7 @@ import { registerTemplateTab } from './commands/templates'
 import { registerKeybindings } from './commands/keybindings'
 import { interceptCtrlClick, registerNavigation } from './commands/navigation'
 import { openDocument, saveAll } from './documents'
+import { isNuGet, openNuGet } from './ui/nugetTab'
 import { activeFileChanged, initPreview, isPreview, openPreview } from './ui/previewTab'
 import { initProblems } from './ui/problems'
 import { initSidebar, markActive } from './ui/sidebar'
@@ -25,7 +26,7 @@ import './symbolStatus'
 
 initSidebar({ onOpen: (path, preview) => openDocument(path, undefined, preview), onContextMenu: showExplorerMenu })
 initTabs({
-  onActivate: (path) => (isPreview(path) ? openPreview() : openDocument(path)),
+  onActivate: (path) => (isPreview(path) ? openPreview() : isNuGet(path) ? openNuGet() : openDocument(path)),
   onChange: saveTabs,
   onFile: (path) => {
     markActive(path)
@@ -49,6 +50,7 @@ interceptCtrlClick()
 window.ide.onServerProgress((p) => (p.done ? endProgress(p.id) : reportProgress(p.id, p.label, p.fraction)))
 initMainMenu([
   { label: 'Open project...', run: openProject },
+  { label: 'NuGet packages', run: () => openNuGet() },
   'separator',
   { label: 'Settings...', run: showSettings }
 ])

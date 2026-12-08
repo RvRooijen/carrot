@@ -209,3 +209,13 @@ public record FindInFilesRequest(string Query, bool MatchCase, bool WholeWord, b
 public record FindInFilesResult(IReadOnlyList<Usage> Matches, bool Truncated, string? Message);
 
 public record RenameRequest(string Path, int Offset, string NewName);
+
+// A PackageReference of a project. Version is empty when it is not in the project files; Central: it comes from
+// Directory.Packages.props.
+public record InstalledPackage(string Id, string Version, string Project, string ProjectPath, bool Central);
+public record PackageSearchRequest(string Query, bool Prerelease);
+// Version is the newest one.
+public record PackageSearchResult(string Id, string Version, string Description, string Authors, long TotalDownloads, bool Verified, string ProjectUrl);
+public record PackageRequest(string Id);
+public record PackageVersion(string Id, string Version);
+public record LatestPackagesRequest(IReadOnlyList<PackageVersion> Packages);

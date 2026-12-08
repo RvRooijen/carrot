@@ -11,6 +11,7 @@ const bridge: IdeBridge = {
   showInFolder: (path) => ipcRenderer.invoke('showInFolder', path),
   openExternal: (url) => ipcRenderer.invoke('openExternal', url),
   build: (path) => ipcRenderer.invoke('build', path),
+  packages: (command) => ipcRenderer.invoke('packages', command),
   run: (projectPath) => ipcRenderer.invoke('run', projectPath),
   stop: (kind) => ipcRenderer.invoke('stop', kind),
   readProfiles: (solutionPath) => ipcRenderer.invoke('readProfiles', solutionPath),

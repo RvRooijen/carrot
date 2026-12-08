@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import type { WebContents } from 'electron'
-import type { ProcessKind, RunProfile, TryRunResult, TryRunStep } from '../shared/protocol'
+import type { PackageCommand, ProcessKind, RunProfile, TryRunResult, TryRunStep } from '../shared/protocol'
 
 // Build and run as child processes of the main process; their output goes to the window as it comes.
 // One session per kind: a run profile can start several processes, stopping the session stops them all.
@@ -22,6 +22,27 @@ export function build(target: WebContents, path: string) {
   spawnIn(target, 'build', session, 'dotnet', ['build', path, '-nologo', '-consoleLoggerParameters:ForceConsoleColor'], { cwd: dirname(path) }).then((code) =>
     end(target, 'build', session, code)
   )
+}
+
+// dotnet add package, remove package or restore, in the place of a build. Resolves with the exit code.
+export async function packages(target: WebContents, command: PackageCommand) {
+  const path = command.kind === 'restore' ? command.path : command.projectPath
+  if (!/\.(csproj|sln|slnx)$/i.test(path) || !existsSync(path)) throw new Error(`${path} is not a project or solution`)
+  if (command.kind !== 'restore' && !/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(command.id)) throw new Error(`'${command.id}' is not the name of a package`)
+  if (command.kind === 'install' && command.version !== null && !/^[0-9][A-Za-z0-9.+-]*$/.test(command.version)) throw new Error(`'${command.version}' is not a version`)
+
+  const args =
+    command.kind === 'restore'
+      ? ['restore', path]
+      : command.kind === 'remove'
+        ? ['remove', path, 'package', command.id]
+        : ['add', path, 'package', command.id, ...(command.version === null ? [] : ['--version', command.version])]
+
+  stop('build')
+  const session = begin('build')
+  const code = await spawnIn(target, 'build', session, 'dotnet', args, { cwd: dirname(path) })
+  end(target, 'build', session, code)
+  return code
 }
 
 export async function run(target: WebContents, projectPath: string) {
@@ -46,6 +67,21 @@ export async function runProfile(target: WebContents, solutionDirectory: string,
   }
   Object.assign(env, profile.env)
 
+  // Built first, so what does not compile is in the output: a command like dotnet ef only says that the build failed.
+  const toBuild = new Set(profile.steps.flatMap((step) => (step.kind === 'project' ? [resolve(solutionDirectory, step.project)] : [])))
+  for (const project of toBuild) {
+    if (session.stopped) break
+    const name = `Build ${basename(project).replace(/\.\w+$/, '')}`
+    send(`\n▶ ${name}\n`)
+    const args = ['build', project, '-nologo', '-v', 'q', '-consoleLoggerParameters:ForceConsoleColor']
+    const code = await spawnIn(target, 'run', session, 'dotnet', args, { cwd: dirname(project), env, prefix: name })
+    if (code !== 0 && !session.stopped) {
+      send(`✖ ${name} failed (exit code ${code}), stopping\n`)
+      stopSession(session)
+      return end(target, 'run', session, code)
+    }
+  }
+
   const projects: Promise<number | null>[] = []
   for (const step of profile.steps) {
     if (session.stopped) break
@@ -67,21 +103,6 @@ export async function runProfile(target: WebContents, solutionDirectory: string,
         ...(step.environment && { ASPNETCORE_ENVIRONMENT: step.environment, DOTNET_ENVIRONMENT: step.environment }),
         ...step.env
       }
-  // Built first, so what does not compile is in the output: a command like dotnet ef only says that the build failed.
-  const toBuild = new Set(profile.steps.flatMap((step) => (step.kind === 'project' ? [resolve(solutionDirectory, step.project)] : [])))
-  for (const project of toBuild) {
-    if (session.stopped) break
-    const name = `Build ${basename(project).replace(/\.\w+$/, '')}`
-    send(`\n▶ ${name}\n`)
-    const args = ['build', project, '-nologo', '-v', 'q', '-consoleLoggerParameters:ForceConsoleColor']
-    const code = await spawnIn(target, 'run', session, 'dotnet', args, { cwd: dirname(project), env, prefix: name })
-    if (code !== 0 && !session.stopped) {
-      send(`✖ ${name} failed (exit code ${code}), stopping\n`)
-      stopSession(session)
-      return end(target, 'run', session, code)
-    }
-  }
-
       send(`\n▶ ${step.name}\n`)
       const started = startProject(target, session, project, {
         cwd: dirname(project),

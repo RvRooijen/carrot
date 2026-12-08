@@ -24,6 +24,7 @@ De server houdt de solution in memory bij terwijl je typt, de disk wordt alleen 
 - `Claude/` `claude -p` aanroepen.
 - `Styles/` welke stylesheets bij een markup file horen, en welke elementen met classes het project gebruikt, en navigeren tussen een class en zijn regels.
 - `Search/`, `Problems/` Ctrl+T en de diagnostics.
+- `Packages/` de NuGet packages van de projecten: wat erin staat komt uit de project files (en `Directory.Packages.props`), zoeken en versies van nuget.org. Installeren, verwijderen en restore start de app zelf.
 - `RunProfiles/` Claude laten uitzoeken hoe projecten lokaal gestart worden.
 - `Roslyn/` losse helpers: contracts van types, formatting.
 

@@ -6,7 +6,7 @@ import { showProfileDialog } from '../ui/profileDialog'
 import { RunConfigPicker } from '../ui/runConfigPicker'
 import { beginProgress, endProgress } from '../ui/progress'
 import { setStatus } from '../ui/status'
-import type { ProcessKind, RunProfile, RunProfilesFile, WorkspaceInfo } from '../../../shared/protocol'
+import type { PackageCommand, ProcessKind, RunProfile, RunProfilesFile, WorkspaceInfo } from '../../../shared/protocol'
 
 // Build the solution or a project, and run a project or a run profile, with the output in the bottom panel.
 // Run configurations are the saved run profiles plus every executable project.
@@ -46,7 +46,7 @@ export function initBuildRun() {
     active.delete(kind)
     setState(kind, code === 0 ? 'ok' : code === null ? 'stopped' : 'failed')
 
-    const what = kind === 'build' ? 'Build' : 'Run'
+    const what = kind === 'build' ? buildName : 'Run'
     setStatus(code === 0 ? `${what} finished` : code === null ? `${what} stopped` : `${what} failed (exit code ${code})`)
     updateButtons()
   })
@@ -67,14 +67,37 @@ export async function build() {
 // The solution or one project.
 // A build ends; a run keeps going, so only builds show in the loading bar.
 let buildProgress: string | null = null
+// What is in the Build panel: a build, or what dotnet does with packages.
+let buildName = 'Build'
 
 export async function buildPath(path: string, name: string) {
   await saveAll()
   begin('build')
+  buildName = 'Build'
   if (buildProgress) endProgress(buildProgress)
   buildProgress = beginProgress(`Building ${name}`)
   setStatus(`Building ${name}...`)
   await window.ide.build(path)
+}
+
+// Install, remove or restore packages, with the output where that of a build is. name: what it is called when it is
+// done, like Restore. Resolves with the exit code, null when it was stopped.
+export async function runPackages(name: string, label: string, command: PackageCommand) {
+  await saveAll()
+  begin('build')
+  buildName = name
+  if (buildProgress) endProgress(buildProgress)
+  buildProgress = beginProgress(label)
+  setStatus(`${label}...`)
+  try {
+    return await window.ide.packages(command)
+  } catch (error) {
+    endProgress(buildProgress)
+    active.delete('build')
+    setState('build', 'failed')
+    setStatus(String(error))
+    return null
+  }
 }
 
 export async function run() {

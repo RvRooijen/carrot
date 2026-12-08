@@ -2,6 +2,7 @@ import { setWorkspace } from './commands/buildRun'
 import { closeAll, loadDocument, refreshDocument, saveAll } from './documents'
 import { rpc } from './rpc'
 import { scheduleSolutionRefresh } from './ui/problems'
+import { nugetPage, workspaceChanged } from './ui/nugetTab'
 import { previewPage } from './ui/previewTab'
 import { renderSidebar } from './ui/sidebar'
 import { setStatus } from './ui/status'
@@ -20,6 +21,14 @@ export async function openProject() {
   if (path) await openWorkspace(path)
 }
 
+// After the project files changed outside the editor, like by installing a package. Everything is saved first, as the
+// server reads the solution from disk again.
+export async function reloadWorkspace() {
+  if (!workspaceFolder) return
+  await saveAll()
+  await openWorkspace(workspaceFolder)
+}
+
 async function openWorkspace(folder: string) {
   const dirty = dirtyPaths()
   if (dirty.length && confirm(`${dirty.length} file(s) with unsaved changes. Save them before opening ${folder}?`)) await saveAll()
@@ -33,6 +42,7 @@ async function openWorkspace(folder: string) {
     document.getElementById('workspace-name')!.textContent = workspace.name
     renderSidebar(workspace)
     setWorkspace(workspace)
+    workspaceChanged(workspace)
     await restoreTabs(folder)
     scheduleSolutionRefresh(0)
     setStatus(
@@ -68,5 +78,5 @@ async function restoreTabs(folder: string) {
       return null
     }
   }
-  await restoreTabsState(state, load, previewPage)
+  await restoreTabsState(state, load, (id) => previewPage(id) ?? nugetPage(id))
 }
