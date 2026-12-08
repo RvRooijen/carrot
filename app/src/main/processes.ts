@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import type { WebContents } from 'electron'
+import { gitEnv, gitOptions } from './git'
 import type { PackageCommand, ProcessKind, RunProfile, TryRunResult, TryRunStep } from '../shared/protocol'
 
 // Build and run as child processes of the main process; their output goes to the window as it comes.
@@ -41,6 +42,16 @@ export async function packages(target: WebContents, command: PackageCommand) {
   stop('build')
   const session = begin('build')
   const code = await spawnIn(target, 'build', session, 'dotnet', args, { cwd: dirname(path) })
+  end(target, 'build', session, code)
+  return code
+}
+
+// A git command that takes long or has something to say, like a push, in the place of a build.
+export async function gitCommand(target: WebContents, cwd: string, args: string[]) {
+  stop('build')
+  const session = begin('build')
+  output(target, 'build', `> git ${args.join(' ')}\n`, session)
+  const code = await spawnIn(target, 'build', session, 'git', [...gitOptions, ...args], { cwd, env: { ...process.env, ...gitEnv }, prefix: 'git' })
   end(target, 'build', session, code)
   return code
 }

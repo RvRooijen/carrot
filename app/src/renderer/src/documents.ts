@@ -72,6 +72,7 @@ export async function saveActive() {
   await flushSync()
   await rpc('saveDocument', { path })
   markSaved(path)
+  saved()
   setStatus(`Saved ${path}`)
 }
 
@@ -85,6 +86,7 @@ export async function save(path: string) {
   if (!dirtyPaths().includes(path)) return
   await rpc('saveDocument', { path })
   markSaved(path)
+  saved()
 }
 
 // For a file that was renamed or deleted: its tab and model go; the server already has the new state.
@@ -98,13 +100,68 @@ export function forget(path: string) {
   forgetSaved(path)
 }
 
+// After files changed on disk outside the editor, like by git: the server and the open files get the text as it is
+// there now. Everything was saved before, so nothing of the editor is lost. Null when the solution has to be opened
+// again instead; otherwise the explorer's view.
+export async function rereadFromDisk(paths: string[]) {
+  window.clearTimeout(syncTimer)
+  pending = null
+  const result = await rpc('rereadDocuments', { paths })
+  if (result.reload) return null
+
+  for (const path of paths) {
+    const model = monaco.editor.getModel(monaco.Uri.file(path))
+    if (!model) continue
+    try {
+      const text = await rpc('getDocumentText', { path })
+      if (model.getValue() !== text) model.setValue(text)
+      markSaved(path)
+      refreshFile(path)
+      refreshColors(path)
+    } catch {
+      // It is gone.
+      forget(path)
+    }
+  }
+  scheduleSolutionRefresh()
+  return result.workspace
+}
+
+// Writes a file that the app made the text of itself, like a conflict that was solved, also when it is open.
+export async function writeDocument(path: string, text: string) {
+  await flushSync()
+  const model = monaco.editor.getModel(monaco.Uri.file(path))
+  if (model && model.getValue() !== text) model.setValue(text)
+  window.clearTimeout(syncTimer)
+  pending = null
+  await rpc('updateDocument', { path, text })
+  await rpc('saveDocument', { path })
+  markSaved(path)
+  refreshFile(path)
+  refreshColors(path)
+  scheduleSolutionRefresh()
+}
+
+const savedListeners = new Set<() => void>()
+
+// After one or more files were written.
+export function onSaved(listener: () => void) {
+  savedListeners.add(listener)
+}
+
+function saved() {
+  for (const listener of savedListeners) listener()
+}
+
 // Builds read from disk, so everything changed in the editor is written first.
 export async function saveAll() {
   await flushSync()
-  for (const path of dirtyPaths()) {
+  const dirty = dirtyPaths()
+  for (const path of dirty) {
     await rpc('saveDocument', { path })
     markSaved(path)
   }
+  if (dirty.length) saved()
 }
 
 // Every send goes through flushSync, so the diagnostics always follow the text the server has.

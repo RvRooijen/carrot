@@ -58,6 +58,20 @@ export function renderSidebar(workspace: WorkspaceInfo) {
   render()
 }
 
+// How git sees each file that is changed, by its path in lower case; the name gets the color of it.
+let changes = new Map<string, string>()
+
+export function markChanges(byPath: Map<string, string>) {
+  changes = byPath
+  for (const [id, row] of rows) setChange(row, id)
+}
+
+function setChange(row: HTMLElement, path: string) {
+  const kind = changes.get(path.toLowerCase())
+  if (kind) row.dataset.git = kind
+  else delete row.dataset.git
+}
+
 export function markActive(path: string | null) {
   activePath = path
   if (path === null) {
@@ -163,6 +177,7 @@ function renderNode(node: TreeNode, depth: number, into: DocumentFragment) {
     events.onContextMenu({ kind: node.kind, name: node.name, path: node.path }, e.clientX, e.clientY)
   }
   rows.set(node.id, row)
+  if (node.kind === 'file') setChange(row, node.path)
   into.append(row)
 
   if (!isOpen) return

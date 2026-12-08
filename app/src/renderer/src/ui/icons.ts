@@ -18,6 +18,7 @@ export const icons = {
   csharp: `<svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="2" fill="#7b5fc2"/><text x="8" y="11" text-anchor="middle" font-size="7" font-weight="700" font-family="Segoe UI, sans-serif" fill="#fff">C#</text></svg>`,
   preview: `<svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="#5c9fd6" stroke-width="1.3"/><path d="M1.5 6h13" stroke="#5c9fd6" stroke-width="1.3"/></svg>`,
   package: `<svg viewBox="0 0 16 16"><path d="M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7z" fill="none" stroke="#5c9fd6" stroke-width="1.3" stroke-linejoin="round"/><path d="M2.5 4.5L8 7.5l5.5-3M8 7.5v7" fill="none" stroke="#5c9fd6" stroke-width="1.3"/></svg>`,
+  git: `<svg viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.7" fill="none" stroke="#e0884a" stroke-width="1.3"/><circle cx="4.5" cy="12.5" r="1.7" fill="none" stroke="#e0884a" stroke-width="1.3"/><circle cx="11.5" cy="6" r="1.7" fill="none" stroke="#e0884a" stroke-width="1.3"/><path d="M4.5 5.2v5.6M11.5 7.7c0 2.3-4 1.3-6.6 3.3" fill="none" stroke="#e0884a" stroke-width="1.3"/></svg>`,
   json: text('{}', '#d6b656', 9),
   markdown: text('M↓', '#5c9fd6'),
   xml: text('&lt;&gt;', '#e0884a', 8),

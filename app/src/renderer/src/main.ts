@@ -4,16 +4,20 @@ import { registerCompletion, registerSignatureHelp } from './commands/completion
 import { registerCssClasses } from './commands/cssClasses'
 import { registerHtmlElements } from './commands/htmlElements'
 import { initHistory } from './commands/history'
+import { registerGitGutter } from './commands/gitGutter'
 import { registerHover } from './commands/hover'
 import { registerTypingTriggers } from './commands/typingTriggers'
 import { registerTemplateTab } from './commands/templates'
 import { registerKeybindings } from './commands/keybindings'
 import { interceptCtrlClick, registerNavigation } from './commands/navigation'
 import { openDocument, saveAll } from './documents'
+import { gitState, initGit, onGitChanged } from './git'
+import { branchLabel, showBranchMenu } from './gitActions'
+import { initGitTab, isGit, openGit } from './ui/gitTab'
 import { isNuGet, openNuGet } from './ui/nugetTab'
 import { activeFileChanged, initPreview, isPreview, openPreview } from './ui/previewTab'
 import { initProblems } from './ui/problems'
-import { initSidebar, markActive } from './ui/sidebar'
+import { initSidebar, markActive, markChanges } from './ui/sidebar'
 import { initMainMenu } from './ui/mainMenu'
 import { showSettings } from './ui/settingsWindow'
 import { endProgress, reportProgress } from './ui/progress'
@@ -26,7 +30,7 @@ import './symbolStatus'
 
 initSidebar({ onOpen: (path, preview) => openDocument(path, undefined, preview), onContextMenu: showExplorerMenu })
 initTabs({
-  onActivate: (path) => (isPreview(path) ? openPreview() : isNuGet(path) ? openNuGet() : openDocument(path)),
+  onActivate: (path) => (isPreview(path) ? openPreview() : isNuGet(path) ? openNuGet() : isGit(path) ? openGit() : openDocument(path)),
   onChange: saveTabs,
   onFile: (path) => {
     markActive(path)
@@ -54,6 +58,21 @@ initMainMenu([
   { label: 'Settings...', run: showSettings }
 ])
 initSplitters()
+
+// Git: the tab, the marks in the margin, the colors in the explorer, and the branch at the bottom.
+initGit()
+initGitTab()
+registerGitGutter()
+const branch = document.getElementById('git-branch') as HTMLButtonElement
+branch.onclick = () => {
+  const box = branch.getBoundingClientRect()
+  void showBranchMenu(box.left, box.top - 4, [{ label: 'Open the Git tab', run: () => void openGit() }])
+}
+onGitChanged(() => {
+  branch.hidden = !gitState()
+  branch.textContent = branchLabel()
+  markChanges(new Map(gitState()?.changes.map((change) => [change.path.toLowerCase(), change.kind])))
+})
 initPreview()
 window.ide.onCloseRequested(dirtyPaths, saveAll)
 openLastWorkspace()

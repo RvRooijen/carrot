@@ -370,6 +370,9 @@ export interface ServerApi {
   getDiagnostics(req: { path: string }): DiagnosticInfo[]
   // null when a newer request replaced it.
   getSolutionDiagnostics(req: Record<string, never>): DiagnosticInfo[] | null
+  // After files changed on disk outside the editor, like by git. reload: the solution has to be opened again, as a
+  // project or which files it has changed. Otherwise workspace is the explorer's view as it is now.
+  rereadDocuments(req: { paths: string[] }): { reload: boolean; workspace: WorkspaceInfo | null }
   getInstalledPackages(req: Record<string, never>): InstalledPackage[]
   // On nuget.org.
   searchPackages(req: { query: string; prerelease: boolean }): PackageSearchResult[]
@@ -403,6 +406,13 @@ export interface PackageSearchResult {
 export interface PackageVersion {
   id: string
   version: string
+}
+
+// code is -1 when git could not be started.
+export interface GitResult {
+  code: number
+  out: string
+  err: string
 }
 
 // What dotnet does with packages. install: version null is the newest, and it also changes the version of a package that
@@ -521,6 +531,10 @@ export interface IdeBridge {
   build(path: string): Promise<void>
   // With the output in the Build panel. Resolves with the exit code, null when it was stopped.
   packages(command: PackageCommand): Promise<number | null>
+  // git in a folder, with what it printed. binary: the output and input byte for byte, a character per byte.
+  git(cwd: string, args: string[], input?: string, binary?: boolean): Promise<GitResult>
+  // With the output in the Build panel. Resolves with the exit code, null when it was stopped.
+  gitCommand(cwd: string, args: string[]): Promise<number | null>
   run(projectPath: string): Promise<void>
   stop(kind: ProcessKind): Promise<void>
   readProfiles(solutionPath: string): Promise<RunProfilesFile>

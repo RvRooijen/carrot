@@ -1,6 +1,8 @@
 import { forget, openDocument, save } from '../documents'
 import { rpc } from '../rpc'
 import { showContextMenu, type MenuItem } from '../ui/contextMenu'
+import { gitState } from '../git'
+import { openGit } from '../ui/gitTab'
 import { askText } from '../ui/inputDialog'
 import { openNuGet } from '../ui/nugetTab'
 import { renderSidebar, type ExplorerNode } from '../ui/sidebar'
@@ -16,6 +18,7 @@ export async function showExplorerMenu(node: ExplorerNode, x: number, y: number)
     node.kind === 'file'
       ? [
           { label: 'Open', run: () => openDocument(node.path) },
+          { label: 'Git history', run: () => void openGit('history', node.path), disabled: !gitState() },
           'separator',
           ...common,
           'separator',

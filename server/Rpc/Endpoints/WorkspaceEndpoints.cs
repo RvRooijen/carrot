@@ -24,6 +24,9 @@ public sealed class WorkspaceEndpoints(WorkspaceState workspace) : IRpcEndpoint
         return workspace.Describe();
     }
 
+    public async Task<RereadResult> RereadDocuments(RereadRequest request) =>
+        await workspace.RereadAsync(request.Paths) ? new RereadResult(false, workspace.Describe()) : new RereadResult(true, null);
+
     public WorkspaceInfo DeleteFile(DocumentRequest request)
     {
         workspace.Delete(request.Path);

@@ -1,5 +1,5 @@
 import { openDocument, saveActive, saveAll } from '../documents'
-import { allEditors, editor, monaco, onEditor } from '../editor'
+import { allEditors, editor, monaco, onEditor, pathOf } from '../editor'
 import { rpc } from '../rpc'
 import { onSettingsChanged, settings } from '../settings'
 import { onWindow } from '../windows'
@@ -9,12 +9,14 @@ import { togglePreview } from '../ui/previewTab'
 import { toggleProblems } from '../ui/problems'
 import { showSearch } from '../ui/searchPopup'
 import { showFind } from '../ui/findPopup'
+import { openGit } from '../ui/gitTab'
 import { showSettings } from '../ui/settingsWindow'
 import { setStatus } from '../ui/status'
 import { closeActiveTab } from '../ui/tabs'
 import { build, run, stop } from './buildRun'
 import { extractMethod, rename, safeDelete, showGenerate, showSymbolActions } from './codeActions'
 import { back, forward } from './history'
+import { toggleBlame } from './gitGutter'
 import { findUsages, goToDefinition } from './navigation'
 import { redo, undo } from './operations'
 
@@ -79,6 +81,9 @@ export const commands: Command[] = [
   { id: 'ide.stop', label: 'Stop', scope: 'global', keys: ['Ctrl+F2'], run: stop },
   { id: 'ide.runPanel', label: 'Show run panel', scope: 'global', keys: ['Alt+4'], run: () => toggle('run') },
   { id: 'ide.problems', label: 'Show problems', scope: 'global', keys: ['Alt+6'], run: toggleProblems },
+  { id: 'ide.git', label: 'Git: changes and commit', scope: 'global', keys: ['Alt+0'], run: () => void openGit('changes') },
+  { id: 'ide.gitHistory', label: 'Git: history of this file', scope: 'editor', keys: ['Alt+H'], run: () => void openGit('history', editor.getModel() ? (pathOf(editor.getModel()!.uri) ?? undefined) : undefined) },
+  { id: 'ide.gitBlame', label: 'Git: blame in the margin', scope: 'editor', keys: ['Alt+B'], run: () => void toggleBlame() },
   { id: 'ide.settings', label: 'Settings', scope: 'global', keys: ['Ctrl+Alt+S'], run: showSettings }
 ]
 

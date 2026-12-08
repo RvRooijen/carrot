@@ -157,6 +157,41 @@ public sealed class WorkspaceState(ClientNotifications notifications)
         return looseFiles.TryGetValue(path, out var text) ? text : await File.ReadAllTextAsync(path);
     }
 
+    // Files that changed on disk outside the editor, like by git: their text is read again. False when that is not
+    // enough and the solution has to be opened again, as a project changed or a source file came or went.
+    public async Task<bool> RereadAsync(IReadOnlyList<string> paths)
+    {
+        if (Solution == null)
+            return false;
+
+        foreach (var path in paths)
+        {
+            looseFiles.Remove(path);
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            if (extension is ".csproj" or ".props" or ".targets" or ".sln" or ".slnx")
+                return false;
+
+            var exists = File.Exists(path);
+            if (TryGetDocument(path) is { } document)
+            {
+                if (!exists)
+                    return false;
+                Solution = Solution.WithDocumentText(document.Id, SourceText.From(await File.ReadAllTextAsync(path)));
+            }
+            else if (TryGetAdditionalDocument(path) is { } additional)
+            {
+                if (!exists)
+                    return false;
+                Solution = Solution.WithAdditionalDocumentText(additional.Id, SourceText.From(await File.ReadAllTextAsync(path), System.Text.Encoding.UTF8));
+            }
+            else if (exists && extension is ".cs" or ".razor" or ".cshtml")
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public IReadOnlyList<(string Path, string Text)> EditedLooseFiles() => looseFiles.Select(f => (f.Key, f.Value)).ToList();
 
     public void SetText(string path, string text)

@@ -2,7 +2,8 @@ import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { dirname } from 'node:path'
-import { build, packages, run, runProfile, stop, stopAll, tryRunProfile } from './processes'
+import { git } from './git'
+import { build, gitCommand, packages, run, runProfile, stop, stopAll, tryRunProfile } from './processes'
 import { readProfiles, writeProfiles } from './runProfiles'
 import { checkSdk, startServer, type Server } from './server'
 import { readSettings, updateSettings } from './settings'
@@ -148,6 +149,8 @@ app.whenReady().then(() => {
 
   ipcMain.handle('build', (event, path: string) => build(event.sender, path))
   ipcMain.handle('packages', (event, command: PackageCommand) => packages(event.sender, command))
+  ipcMain.handle('git', (_event, cwd: string, args: string[], input?: string, binary?: boolean) => git(cwd, args, input, binary))
+  ipcMain.handle('gitCommand', (event, cwd: string, args: string[]) => gitCommand(event.sender, cwd, args))
   ipcMain.handle('run', (event, projectPath: string) => run(event.sender, projectPath))
   ipcMain.handle('stop', (_event, kind: 'build' | 'run') => stop(kind))
   ipcMain.handle('readProfiles', (_event, solutionPath: string) => readProfiles(solutionPath))

@@ -1,7 +1,9 @@
 import { setWorkspace } from './commands/buildRun'
-import { closeAll, loadDocument, refreshDocument, saveAll } from './documents'
+import { closeAll, loadDocument, refreshDocument, rereadFromDisk, saveAll } from './documents'
+import { setRepoFolder } from './git'
 import { rpc } from './rpc'
 import { scheduleSolutionRefresh } from './ui/problems'
+import { gitPage } from './ui/gitTab'
 import { nugetPage, workspaceChanged } from './ui/nugetTab'
 import { previewPage } from './ui/previewTab'
 import { renderSidebar } from './ui/sidebar'
@@ -29,6 +31,15 @@ export async function reloadWorkspace() {
   await openWorkspace(workspaceFolder)
 }
 
+// After git or another program changed files on disk, with everything of the editor saved before. paths null: it is
+// not known which. A few files are read again; more, or a change to a project, opens the solution again.
+export async function filesChangedOnDisk(paths: string[] | null) {
+  if (paths?.length === 0) return
+  const workspace = paths && paths.length <= 300 ? await rereadFromDisk(paths) : null
+  if (workspace) renderSidebar(workspace)
+  else await reloadWorkspace()
+}
+
 async function openWorkspace(folder: string) {
   const dirty = dirtyPaths()
   if (dirty.length && confirm(`${dirty.length} file(s) with unsaved changes. Save them before opening ${folder}?`)) await saveAll()
@@ -43,6 +54,7 @@ async function openWorkspace(folder: string) {
     renderSidebar(workspace)
     setWorkspace(workspace)
     workspaceChanged(workspace)
+    void setRepoFolder(workspace.path.replace(/[\\/][^\\/]*$/, ''))
     await restoreTabs(folder)
     scheduleSolutionRefresh(0)
     setStatus(
@@ -78,5 +90,5 @@ async function restoreTabs(folder: string) {
       return null
     }
   }
-  await restoreTabsState(state, load, (id) => previewPage(id) ?? nugetPage(id))
+  await restoreTabsState(state, load, (id) => previewPage(id) ?? nugetPage(id) ?? gitPage(id))
 }

@@ -219,3 +219,7 @@ public record PackageSearchResult(string Id, string Version, string Description,
 public record PackageRequest(string Id);
 public record PackageVersion(string Id, string Version);
 public record LatestPackagesRequest(IReadOnlyList<PackageVersion> Packages);
+
+public record RereadRequest(IReadOnlyList<string> Paths);
+// Reload: the solution has to be opened again. Otherwise Workspace is the explorer's view as it is now.
+public record RereadResult(bool Reload, WorkspaceInfo? Workspace);
